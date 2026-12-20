@@ -7,6 +7,9 @@
     "rootDir": "..",
     "outDir": "dist",
     "types": ["node"],
+    "paths": {
+      "ws": ["./node_modules/@types/ws/index.d.ts"]
+    },
     "strict": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,

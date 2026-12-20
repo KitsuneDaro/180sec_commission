@@ -1,6 +1,7 @@
 export const REQUEST_TEXT_MAX_LENGTH = 100
 export const MATCH_INTERVAL_MS = 30_000
 export const DRAWING_DURATION_MS = 180_000
+export const HEARTBEAT_INTERVAL_MS = 30_000
 export const CANVAS_WIDTH = 256
 export const CANVAS_HEIGHT = 256
 export const RAW_IMAGE_BYTES = (CANVAS_WIDTH * CANVAS_HEIGHT) / 8

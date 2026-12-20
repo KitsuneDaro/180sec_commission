@@ -38,6 +38,13 @@
 
 `shared/src/protocol.ts` を client と server の共通ソースとし、時間、Canvas 寸法、raw byte 数、画像 version/encoding、frame 上限とメッセージ union を定義する。client は `@shared/protocol` alias、server とテストは `shared/src/protocol.js` を指す相対 import を使う。shared は Node.js / DOM API に依存しない。
 
-## Sprint 0 サーバー足場
+## サーバー接続と検証
 
-`server/` は client と独立した npm project とする。`npm run dev` は TypeScript の開発起動、`npm run build` はコンパイル、`npm test` は共有契約のテストとコンパイル、`npm run lint` は server の lint を実行する。CI は repository root から server/shared/tests を lint する。HTTP `GET /health` は `{ "status": "ok" }` を返す。WebSocket 接続とマッチングは後続 Sprint で追加する。
+`server/` は client と独立した npm project とする。`npm run dev` は TypeScript の開発起動、`npm run build` はコンパイル、`npm test` は server と共有契約のテスト、`npm run lint` は server の lint を実行する。CI は repository root から server/shared/tests を lint する。
+
+- HTTP `GET /health` は `{ "status": "ok" }` を返し、WebSocket は `/ws` で同じ HTTP server に接続する。
+- Production は `ALLOWED_ORIGINS` に許可する Origin をカンマ区切りで設定する。未設定なら起動時に失敗する。開発時の既定値は localhost の Vite port 5173/5174 のみ。
+- WebSocket の最大メッセージ長は `MAX_IMAGE_FRAME_BYTES`（16 KiB）。未知の message type、余計な JSON key、不正 JSON、空または 100 code point を超える依頼文、Sprint 1 時点の binary frame は拒否する。
+- 接続時と `ping` 受信時に `tick_sync` を返す。30 秒ごとに WebSocket ping frame を送り、pong が返らない接続を終了する。
+- ログは接続イベントとエラー分類のみとし、Origin、依頼文、画像内容は記録しない。
+- `join_requester` / `join_painter` は構文・内容を検証する。queue 処理は Sprint 2 で実装する。
