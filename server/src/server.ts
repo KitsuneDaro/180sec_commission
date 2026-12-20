@@ -2,7 +2,6 @@ import { createServer, type Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import {
   HEARTBEAT_INTERVAL_MS,
-  MATCH_INTERVAL_MS,
   MAX_IMAGE_FRAME_BYTES,
   REQUEST_TEXT_MAX_LENGTH,
   type ClientMessage,
@@ -10,6 +9,7 @@ import {
   type ServerMessage,
 } from '../../shared/src/protocol.js'
 import { WebSocket, WebSocketServer, type RawData } from 'ws'
+import { Matchmaker, type MatchPeer } from './matchmaker.js'
 
 type LogLevel = 'info' | 'warn' | 'error'
 type ServerLogger = (level: LogLevel, event: string) => void
@@ -17,6 +17,8 @@ type ServerLogger = (level: LogLevel, event: string) => void
 type ApplicationServerOptions = {
   allowedOrigins?: readonly string[]
   heartbeatIntervalMs?: number
+  batchIntervalMs?: number
+  matchDurationMs?: number
   now?: () => number
   logger?: ServerLogger
 }
@@ -127,6 +129,12 @@ export const createApplicationServer = (
   const heartbeatIntervalMs = options.heartbeatIntervalMs ?? HEARTBEAT_INTERVAL_MS
   const now = options.now ?? Date.now
   const logger = options.logger ?? defaultLogger
+  const matchmaker = new Matchmaker({
+    now,
+    batchIntervalMs: options.batchIntervalMs,
+    matchDurationMs: options.matchDurationMs,
+    logger: (event) => logger('info', event),
+  })
 
   if (heartbeatIntervalMs <= 0) {
     throw new Error('heartbeatIntervalMs must be greater than zero')
@@ -165,12 +173,11 @@ export const createApplicationServer = (
 
   const sendTickSync = (socket: WebSocket) => {
     const serverTime = now()
-    const elapsedInBatch = serverTime % MATCH_INTERVAL_MS
 
     sendMessage(socket, {
       type: 'tick_sync',
       serverTime,
-      nextBatchInMs: MATCH_INTERVAL_MS - elapsedInBatch,
+      nextBatchInMs: matchmaker.getNextBatchInMs(),
     })
   }
 
@@ -206,6 +213,10 @@ export const createApplicationServer = (
   webSocketServer.on('connection', (webSocket) => {
     const aliveSocket = webSocket as AliveWebSocket
     aliveSocket.isAlive = true
+    const peer: MatchPeer = {
+      isOpen: () => aliveSocket.readyState === WebSocket.OPEN,
+      send: (message) => sendMessage(aliveSocket, message),
+    }
 
     aliveSocket.on('pong', () => {
       aliveSocket.isAlive = true
@@ -234,12 +245,30 @@ export const createApplicationServer = (
         return
       }
 
-      if (validation.message.type === 'ping') {
-        sendTickSync(aliveSocket)
+      switch (validation.message.type) {
+        case 'join_requester':
+          if (!matchmaker.joinRequester(peer, validation.message.text)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'join_painter':
+          if (!matchmaker.joinPainter(peer)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'leave_queue':
+          if (!matchmaker.leaveQueue(peer)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'ping':
+          sendTickSync(aliveSocket)
+          break
       }
     })
 
     aliveSocket.on('close', () => {
+      matchmaker.disconnect(peer)
       logger('info', 'websocket_disconnected')
     })
 
@@ -276,6 +305,7 @@ export const createApplicationServer = (
 
   const close = async () => {
     clearInterval(heartbeatTimer)
+    matchmaker.close()
     for (const webSocket of webSocketServer.clients) {
       webSocket.terminate()
     }

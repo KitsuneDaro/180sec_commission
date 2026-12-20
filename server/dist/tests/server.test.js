@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { test } from 'node:test';
 import { WebSocket } from 'ws';
+import { getTimeToNextBatch } from '../server/src/matchmaker.js';
 import { createApplicationServer } from '../server/src/server.js';
 const allowedOrigin = 'http://localhost:5174';
 const EVENT_TIMEOUT_MS = 10_000;
@@ -60,6 +61,18 @@ const nextMessage = async (webSocket, phase = 'WebSocket message') => {
     const messageData = Buffer.isBuffer(data) ? data : Buffer.from(data);
     return JSON.parse(messageData.toString('utf8'));
 };
+const nextMessageOfType = async (webSocket, type, phase = type) => {
+    for (;;) {
+        const message = await nextMessage(webSocket, phase);
+        if (message.type === type) {
+            return message;
+        }
+        if (message.type === 'error') {
+            throw new Error(`Unexpected server error: ${String(message.code)}`);
+        }
+    }
+};
+const wait = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
 const closeWebSocket = async (webSocket) => {
     if (webSocket.readyState === WebSocket.CLOSED) {
         return;
@@ -69,6 +82,12 @@ const closeWebSocket = async (webSocket) => {
         webSocket.close();
     }), 'WebSocket close');
 };
+test('batch schedule aligns exactly to 30-second server-time boundaries', () => {
+    assert.equal(getTimeToNextBatch(0), 30_000);
+    assert.equal(getTimeToNextBatch(30_000), 30_000);
+    assert.equal(getTimeToNextBatch(29_999), 1);
+    assert.equal(getTimeToNextBatch(31_250), 28_750);
+});
 test('health endpoint remains available beside the WebSocket server', async (context) => {
     const application = await startApplication();
     context.after(() => application.close());
@@ -160,4 +179,188 @@ test('server sends WebSocket heartbeat frames', async (context) => {
     await nextMessage(webSocket);
     const [heartbeatPayload] = await once(webSocket, 'ping');
     assert.equal(heartbeatPayload.length, 0);
+});
+test('requesters and painters are matched once with role-specific payloads', async (context) => {
+    const application = await startApplication({
+        now: () => 1,
+        batchIntervalMs: 100,
+        matchDurationMs: 5_000,
+    });
+    const requester = await connectWebSocket(application.url);
+    const painter = await connectWebSocket(application.url);
+    context.after(async () => {
+        await closeWebSocket(requester);
+        await closeWebSocket(painter);
+        await application.close();
+    });
+    await nextMessage(requester, 'requester initial tick_sync');
+    await nextMessage(painter, 'painter initial tick_sync');
+    requester.send(JSON.stringify({ type: 'join_requester', text: 'ねこを描いてください' }));
+    requester.send(JSON.stringify({ type: 'join_requester', text: 'duplicate' }));
+    assert.deepEqual(await nextMessage(requester, 'duplicate queue error'), {
+        type: 'error',
+        code: 'invalid_state',
+    });
+    painter.send(JSON.stringify({ type: 'join_painter' }));
+    const [requesterMatch, painterMatch] = await Promise.all([
+        nextMessageOfType(requester, 'matched', 'requester match'),
+        nextMessageOfType(painter, 'matched', 'painter match'),
+    ]);
+    assert.equal(requesterMatch.role, 'requester');
+    assert.equal(Object.hasOwn(requesterMatch, 'text'), false);
+    assert.equal(painterMatch.role, 'painter');
+    assert.equal(painterMatch.text, 'ねこを描いてください');
+    assert.equal(requesterMatch.matchId, painterMatch.matchId);
+    assert.equal(requesterMatch.endsAt, painterMatch.endsAt);
+    assert.equal(requesterMatch.endsAt, 5_001);
+});
+test('leaving the queue removes a requester before the next batch', async (context) => {
+    const application = await startApplication({
+        now: () => 1,
+        batchIntervalMs: 500,
+        matchDurationMs: 5_000,
+    });
+    const cancelledRequester = await connectWebSocket(application.url);
+    const painter = await connectWebSocket(application.url);
+    context.after(async () => {
+        await closeWebSocket(cancelledRequester);
+        await closeWebSocket(painter);
+        await application.close();
+    });
+    await nextMessage(cancelledRequester);
+    await nextMessage(painter);
+    cancelledRequester.send(JSON.stringify({ type: 'join_requester', text: 'cancel this' }));
+    cancelledRequester.send(JSON.stringify({ type: 'leave_queue' }));
+    painter.send(JSON.stringify({ type: 'join_painter' }));
+    await wait(550);
+    assert.equal(receivedMessages.get(cancelledRequester)?.some(([data]) => JSON.parse(Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data).toString('utf8')).type === 'matched'), false);
+    assert.equal(receivedMessages.get(painter)?.some(([data]) => JSON.parse(Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data).toString('utf8')).type === 'matched'), false);
+    const nextRequester = await connectWebSocket(application.url);
+    context.after(() => closeWebSocket(nextRequester));
+    await nextMessage(nextRequester);
+    nextRequester.send(JSON.stringify({ type: 'join_requester', text: 'new request' }));
+    const [requesterMatch, painterMatch] = await Promise.all([
+        nextMessageOfType(nextRequester, 'matched', 'next requester match'),
+        nextMessageOfType(painter, 'matched', 'waiting painter match'),
+    ]);
+    assert.equal(requesterMatch.matchId, painterMatch.matchId);
+    assert.equal(painterMatch.text, 'new request');
+});
+test('disconnecting a matched peer releases the other peer for a new match', async (context) => {
+    const application = await startApplication({
+        now: () => 1,
+        batchIntervalMs: 100,
+        matchDurationMs: 5_000,
+    });
+    const requester = await connectWebSocket(application.url);
+    const disconnectedPainter = await connectWebSocket(application.url);
+    context.after(async () => {
+        await closeWebSocket(requester);
+        await closeWebSocket(disconnectedPainter);
+        await application.close();
+    });
+    await nextMessage(requester);
+    await nextMessage(disconnectedPainter);
+    requester.send(JSON.stringify({ type: 'join_requester', text: 'first request' }));
+    disconnectedPainter.send(JSON.stringify({ type: 'join_painter' }));
+    const [requesterMatch] = await Promise.all([
+        nextMessageOfType(requester, 'matched', 'first requester match'),
+        nextMessageOfType(disconnectedPainter, 'matched', 'first painter match'),
+    ]);
+    disconnectedPainter.close();
+    assert.deepEqual(await nextMessageOfType(requester, 'peer_disconnected'), {
+        type: 'peer_disconnected',
+        matchId: requesterMatch.matchId,
+    });
+    const nextPainter = await connectWebSocket(application.url);
+    context.after(() => closeWebSocket(nextPainter));
+    await nextMessage(nextPainter);
+    requester.send(JSON.stringify({ type: 'join_requester', text: 'second request' }));
+    nextPainter.send(JSON.stringify({ type: 'join_painter' }));
+    const [nextRequesterMatch, nextPainterMatch] = await Promise.all([
+        nextMessageOfType(requester, 'matched', 'second requester match'),
+        nextMessageOfType(nextPainter, 'matched', 'second painter match'),
+    ]);
+    assert.notEqual(nextRequesterMatch.matchId, requesterMatch.matchId);
+    assert.equal(nextRequesterMatch.matchId, nextPainterMatch.matchId);
+});
+test('multiple pairs stay isolated when painters disconnect simultaneously', async (context) => {
+    const application = await startApplication({
+        now: () => 1,
+        batchIntervalMs: 100,
+        matchDurationMs: 5_000,
+    });
+    const requesters = await Promise.all([
+        connectWebSocket(application.url),
+        connectWebSocket(application.url),
+    ]);
+    const painters = await Promise.all([
+        connectWebSocket(application.url),
+        connectWebSocket(application.url),
+    ]);
+    const nextPainters = [];
+    context.after(async () => {
+        await Promise.all([...requesters, ...painters, ...nextPainters].map(closeWebSocket));
+        await application.close();
+    });
+    for (const peer of [...requesters, ...painters]) {
+        await nextMessage(peer);
+    }
+    requesters.forEach((requester, index) => {
+        requester.send(JSON.stringify({ type: 'join_requester', text: `request-${index}` }));
+    });
+    painters.forEach((painter) => painter.send(JSON.stringify({ type: 'join_painter' })));
+    const requesterMatches = await Promise.all(requesters.map((requester) => nextMessageOfType(requester, 'matched')));
+    const painterMatches = await Promise.all(painters.map((painter) => nextMessageOfType(painter, 'matched')));
+    const requesterMatchIds = requesterMatches.map((message) => message.matchId);
+    const painterMatchIds = painterMatches.map((message) => message.matchId);
+    assert.equal(new Set(requesterMatchIds).size, 2);
+    assert.deepEqual(new Set(painterMatchIds), new Set(requesterMatchIds));
+    const requestTextByMatch = new Map(requesterMatches.map((message, index) => [message.matchId, `request-${index}`]));
+    for (const painterMatch of painterMatches) {
+        assert.equal(painterMatch.text, requestTextByMatch.get(painterMatch.matchId));
+    }
+    await Promise.all(painters.map(closeWebSocket));
+    const disconnectMessages = await Promise.all(requesters.map((requester) => nextMessageOfType(requester, 'peer_disconnected')));
+    assert.deepEqual(new Set(disconnectMessages.map((message) => message.matchId)), new Set(requesterMatchIds));
+    nextPainters.push(await connectWebSocket(application.url), await connectWebSocket(application.url));
+    for (const painter of nextPainters) {
+        await nextMessage(painter);
+        painter.send(JSON.stringify({ type: 'join_painter' }));
+    }
+    requesters.forEach((requester, index) => {
+        requester.send(JSON.stringify({ type: 'join_requester', text: `retry-${index}` }));
+    });
+    const retriedRequesterMatches = await Promise.all(requesters.map((requester) => nextMessageOfType(requester, 'matched')));
+    const retriedPainterMatches = await Promise.all(nextPainters.map((painter) => nextMessageOfType(painter, 'matched')));
+    assert.deepEqual(new Set(retriedRequesterMatches.map((message) => message.matchId)), new Set(retriedPainterMatches.map((message) => message.matchId)));
+});
+test('match timeout notifies both peers and releases the match', async (context) => {
+    const application = await startApplication({
+        now: () => 1,
+        batchIntervalMs: 100,
+        matchDurationMs: 80,
+    });
+    const requester = await connectWebSocket(application.url);
+    const painter = await connectWebSocket(application.url);
+    context.after(async () => {
+        await closeWebSocket(requester);
+        await closeWebSocket(painter);
+        await application.close();
+    });
+    await nextMessage(requester);
+    await nextMessage(painter);
+    requester.send(JSON.stringify({ type: 'join_requester', text: 'timeout request' }));
+    painter.send(JSON.stringify({ type: 'join_painter' }));
+    const [requesterMatch, painterMatch] = await Promise.all([
+        nextMessageOfType(requester, 'matched', 'timeout requester match'),
+        nextMessageOfType(painter, 'matched', 'timeout painter match'),
+    ]);
+    assert.equal(requesterMatch.matchId, painterMatch.matchId);
+    const [requesterTimeout, painterTimeout] = await Promise.all([
+        nextMessageOfType(requester, 'match_timeout', 'requester match timeout'),
+        nextMessageOfType(painter, 'match_timeout', 'painter match timeout'),
+    ]);
+    assert.equal(requesterTimeout.matchId, requesterMatch.matchId);
+    assert.equal(painterTimeout.matchId, requesterMatch.matchId);
 });

@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
-import { HEARTBEAT_INTERVAL_MS, MATCH_INTERVAL_MS, MAX_IMAGE_FRAME_BYTES, REQUEST_TEXT_MAX_LENGTH, } from '../../shared/src/protocol.js';
+import { HEARTBEAT_INTERVAL_MS, MAX_IMAGE_FRAME_BYTES, REQUEST_TEXT_MAX_LENGTH, } from '../../shared/src/protocol.js';
 import { WebSocket, WebSocketServer } from 'ws';
+import { Matchmaker } from './matchmaker.js';
 const DEVELOPMENT_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
@@ -74,6 +75,12 @@ export const createApplicationServer = (options = {}) => {
     const heartbeatIntervalMs = options.heartbeatIntervalMs ?? HEARTBEAT_INTERVAL_MS;
     const now = options.now ?? Date.now;
     const logger = options.logger ?? defaultLogger;
+    const matchmaker = new Matchmaker({
+        now,
+        batchIntervalMs: options.batchIntervalMs,
+        matchDurationMs: options.matchDurationMs,
+        logger: (event) => logger('info', event),
+    });
     if (heartbeatIntervalMs <= 0) {
         throw new Error('heartbeatIntervalMs must be greater than zero');
     }
@@ -105,11 +112,10 @@ export const createApplicationServer = (options = {}) => {
     };
     const sendTickSync = (socket) => {
         const serverTime = now();
-        const elapsedInBatch = serverTime % MATCH_INTERVAL_MS;
         sendMessage(socket, {
             type: 'tick_sync',
             serverTime,
-            nextBatchInMs: MATCH_INTERVAL_MS - elapsedInBatch,
+            nextBatchInMs: matchmaker.getNextBatchInMs(),
         });
     };
     httpServer.on('upgrade', (request, socket, head) => {
@@ -140,6 +146,10 @@ export const createApplicationServer = (options = {}) => {
     webSocketServer.on('connection', (webSocket) => {
         const aliveSocket = webSocket;
         aliveSocket.isAlive = true;
+        const peer = {
+            isOpen: () => aliveSocket.readyState === WebSocket.OPEN,
+            send: (message) => sendMessage(aliveSocket, message),
+        };
         aliveSocket.on('pong', () => {
             aliveSocket.isAlive = true;
         });
@@ -164,11 +174,29 @@ export const createApplicationServer = (options = {}) => {
                 sendMessage(aliveSocket, { type: 'error', code: validation.error });
                 return;
             }
-            if (validation.message.type === 'ping') {
-                sendTickSync(aliveSocket);
+            switch (validation.message.type) {
+                case 'join_requester':
+                    if (!matchmaker.joinRequester(peer, validation.message.text)) {
+                        sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
+                    }
+                    break;
+                case 'join_painter':
+                    if (!matchmaker.joinPainter(peer)) {
+                        sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
+                    }
+                    break;
+                case 'leave_queue':
+                    if (!matchmaker.leaveQueue(peer)) {
+                        sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
+                    }
+                    break;
+                case 'ping':
+                    sendTickSync(aliveSocket);
+                    break;
             }
         });
         aliveSocket.on('close', () => {
+            matchmaker.disconnect(peer);
             logger('info', 'websocket_disconnected');
         });
         aliveSocket.on('error', () => {
@@ -198,6 +226,7 @@ export const createApplicationServer = (options = {}) => {
     heartbeatTimer.unref();
     const close = async () => {
         clearInterval(heartbeatTimer);
+        matchmaker.close();
         for (const webSocket of webSocketServer.clients) {
             webSocket.terminate();
         }

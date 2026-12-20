@@ -1,6 +1,6 @@
 # WebSocket・画像プロトコル契約
 
-この文書は [実装計画](../../.github/prompts/implementation-plan.md) と [`abstract.md`](../../.github/prompts/abstract.md) に基づく Sprint 0 の共有契約を記録する。TypeScript の定義は [`shared/src/protocol.ts`](../../shared/src/protocol.ts) を参照する。
+この文書は [実装計画](../../.github/prompts/implementation-plan.md) と [`abstract.md`](../../.github/prompts/abstract.md) に基づく通信・マッチング契約と実装状態を記録する。TypeScript の定義は [`shared/src/protocol.ts`](../../shared/src/protocol.ts) を参照する。
 
 ## 制御メッセージ
 
@@ -47,4 +47,7 @@
 - WebSocket の最大メッセージ長は `MAX_IMAGE_FRAME_BYTES`（16 KiB）。未知の message type、余計な JSON key、不正 JSON、空または 100 code point を超える依頼文、Sprint 1 時点の binary frame は拒否する。
 - 接続時と `ping` 受信時に `tick_sync` を返す。30 秒ごとに WebSocket ping frame を送り、pong が返らない接続を終了する。
 - ログは接続イベントとエラー分類のみとし、Origin、依頼文、画像内容は記録しない。
-- `join_requester` / `join_painter` は構文・内容を検証する。queue 処理は Sprint 2 で実装する。
+- `join_requester` / `join_painter` は構文・内容を検証して30秒境界の queue / pool に登録する。同じ接続の重複参加、待機外の離脱は `invalid_state` を返す。
+- 抽選時は両 queue をシャッフルし、先頭から1対1で組み合わせる。未成立分は次の抽選へ残す。
+- `matched` は同じ `matchId` / `endsAt` を双方へ送り、依頼文は painter にのみ送る。締切は `endsAt = serverTime + 180,000`。
+- queue 中の `leave_queue` / 切断はすぐに登録を外す。進行中の相手切断は相手へ `peer_disconnected` を送り、timeout は双方へ `match_timeout` を送って match を解放する。
