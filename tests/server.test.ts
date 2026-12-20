@@ -2,10 +2,15 @@ import assert from 'node:assert/strict'
 import type { AddressInfo } from 'node:net'
 import { once } from 'node:events'
 import { test } from 'node:test'
-import { WebSocket } from 'ws'
+import { WebSocket, type RawData } from 'ws'
 import { createApplicationServer } from '../server/src/server.js'
 
 const allowedOrigin = 'http://localhost:5174'
+const receivedMessages = new WeakMap<WebSocket, Array<[RawData, boolean]>>()
+const messageWaiters = new WeakMap<
+  WebSocket,
+  Array<(message: [RawData, boolean]) => void>
+>()
 
 const startApplication = async (options: Parameters<typeof createApplicationServer>[0] = {}) => {
   const application = createApplicationServer({
@@ -26,14 +31,29 @@ const connectWebSocket = async (url: string, origin = allowedOrigin) => {
   const webSocket = new WebSocket(`${url.replace('http:', 'ws:')}/ws`, {
     headers: { origin },
   })
+  receivedMessages.set(webSocket, [])
+  messageWaiters.set(webSocket, [])
+  webSocket.on('message', (data, isBinary) => {
+    const waiter = messageWaiters.get(webSocket)?.shift()
+    if (waiter) {
+      waiter([data, isBinary])
+      return
+    }
+
+    receivedMessages.get(webSocket)?.push([data, isBinary])
+  })
   await once(webSocket, 'open')
   return webSocket
 }
 
 const nextMessage = async (webSocket: WebSocket) => {
-  const [data, isBinary] = await once(webSocket, 'message') as [Buffer, boolean]
+  const queuedMessage = receivedMessages.get(webSocket)?.shift()
+  const [data, isBinary] = queuedMessage ?? await new Promise<[RawData, boolean]>((resolve) => {
+    messageWaiters.get(webSocket)?.push(resolve)
+  })
   assert.equal(isBinary, false)
-  return JSON.parse(data.toString('utf8')) as Record<string, unknown>
+  const messageData = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer)
+  return JSON.parse(messageData.toString('utf8')) as Record<string, unknown>
 }
 
 const closeWebSocket = async (webSocket: WebSocket) => {
