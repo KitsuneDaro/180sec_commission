@@ -24,8 +24,8 @@
 
 ```text
 [ブラウザ (クライアント)]
-  ├─ UI / Canvas 配信 (HTTPS) ────────▶ [GitHub Pages] (静的ファイルのみ)
-  └─ 抽選 / 排他制御 / バイナリ中継 (WSS) ▶ [Render Free] (Node.js + ws)
+  ├─ UI / Canvas 配信 (HTTPS) ────────▶ [GitHub Pages] (静的ファイルのみ) ./client以下
+  └─ 抽選 / 排他制御 / バイナリ中継 (WSS) ▶ [Render Free] (Node.js + ws) ./server以下
 ```
 
 * **フロントエンド**: React + TypeScript + Vite + HTML5 Canvas（GitHub Pagesで静的配信）
