@@ -25,7 +25,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: client/package-lock.json
+          cache-dependency-path: |
+            client/package-lock.json
+            server/package-lock.json
       - name: Install dependencies
         working-directory: client
         run: npm ci
@@ -34,6 +36,17 @@ jobs:
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
         run: npm run build
+      - name: Lint client
+        working-directory: client
+        run: npm run lint
+      - name: Install server dependencies
+        working-directory: server
+        run: npm ci
+      - name: Test server and shared contract
+        working-directory: server
+        run: npm test
+      - name: Lint server and shared contract
+        run: server/node_modules/.bin/oxlint server/src shared/src tests
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v3
