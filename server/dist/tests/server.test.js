@@ -4,8 +4,21 @@ import { test } from 'node:test';
 import { WebSocket } from 'ws';
 import { createApplicationServer } from '../server/src/server.js';
 const allowedOrigin = 'http://localhost:5174';
+const EVENT_TIMEOUT_MS = 10_000;
 const receivedMessages = new WeakMap();
 const messageWaiters = new WeakMap();
+const withTimeout = async (promise, phase) => {
+    let timeoutId;
+    const timeoutPromise = new Promise((_resolve, reject) => {
+        timeoutId = setTimeout(() => reject(new Error(`Timed out waiting for ${phase}`)), EVENT_TIMEOUT_MS);
+    });
+    try {
+        return await Promise.race([promise, timeoutPromise]);
+    }
+    finally {
+        clearTimeout(timeoutId);
+    }
+};
 const startApplication = async (options = {}) => {
     const application = createApplicationServer({
         allowedOrigins: [allowedOrigin],
@@ -32,14 +45,17 @@ const connectWebSocket = async (url, origin = allowedOrigin) => {
         }
         receivedMessages.get(webSocket)?.push([data, isBinary]);
     });
-    await once(webSocket, 'open');
+    await withTimeout(once(webSocket, 'open'), 'WebSocket open');
     return webSocket;
 };
-const nextMessage = async (webSocket) => {
+const nextMessage = async (webSocket, phase = 'WebSocket message') => {
     const queuedMessage = receivedMessages.get(webSocket)?.shift();
-    const [data, isBinary] = queuedMessage ?? await new Promise((resolve) => {
-        messageWaiters.get(webSocket)?.push(resolve);
-    });
+    const messagePromise = queuedMessage
+        ? Promise.resolve(queuedMessage)
+        : new Promise((resolve) => {
+            messageWaiters.get(webSocket)?.push(resolve);
+        });
+    const [data, isBinary] = await withTimeout(messagePromise, phase);
     assert.equal(isBinary, false);
     const messageData = Buffer.isBuffer(data) ? data : Buffer.from(data);
     return JSON.parse(messageData.toString('utf8'));
@@ -48,10 +64,10 @@ const closeWebSocket = async (webSocket) => {
     if (webSocket.readyState === WebSocket.CLOSED) {
         return;
     }
-    await new Promise((resolve) => {
+    await withTimeout(new Promise((resolve) => {
         webSocket.once('close', () => resolve());
         webSocket.close();
-    });
+    }), 'WebSocket close');
 };
 test('health endpoint remains available beside the WebSocket server', async (context) => {
     const application = await startApplication();
@@ -68,14 +84,14 @@ test('WebSocket connections receive tick sync and ping refreshes server time', a
         await closeWebSocket(webSocket);
         await application.close();
     });
-    assert.deepEqual(await nextMessage(webSocket), {
+    assert.deepEqual(await nextMessage(webSocket, 'initial tick_sync'), {
         type: 'tick_sync',
         serverTime: 31_250,
         nextBatchInMs: 28_750,
     });
     serverTime = 60_000;
     webSocket.send(JSON.stringify({ type: 'ping' }));
-    assert.deepEqual(await nextMessage(webSocket), {
+    assert.deepEqual(await nextMessage(webSocket, 'tick_sync after ping'), {
         type: 'tick_sync',
         serverTime: 60_000,
         nextBatchInMs: 30_000,
