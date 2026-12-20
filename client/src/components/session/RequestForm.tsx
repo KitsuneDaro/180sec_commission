@@ -1,0 +1,39 @@
+import type { FormEvent } from 'react'
+import { REQUEST_TEXT_MAX_LENGTH } from '@shared/protocol'
+
+type RequestFormProps = {
+  requestText: string
+  characterCount: number
+  canJoin: boolean
+  onRequestTextChange: (text: string) => void
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void
+}
+
+export function RequestForm({
+  requestText,
+  characterCount,
+  canJoin,
+  onRequestTextChange,
+  onSubmit,
+}: RequestFormProps) {
+  return (
+    <form className="request-form" onSubmit={onSubmit}>
+      <label htmlFor="request-text">依頼文</label>
+      <textarea
+        id="request-text"
+        value={requestText}
+        onChange={(event) => onRequestTextChange(event.target.value)}
+        placeholder="例：雨上がりの窓辺で眠る白い猫"
+        rows={4}
+        aria-describedby="request-meta"
+      />
+      <div className={`request-meta${characterCount > REQUEST_TEXT_MAX_LENGTH ? ' is-over-limit' : ''}`} id="request-meta">
+        <span>100文字以内</span>
+        <span>{characterCount} / {REQUEST_TEXT_MAX_LENGTH}</span>
+      </div>
+      <button className="continue-button" type="submit" disabled={!canJoin}>
+        抽選に参加 <span aria-hidden="true">→</span>
+      </button>
+    </form>
+  )
+}
