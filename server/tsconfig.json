@@ -7,9 +7,6 @@
     "rootDir": "..",
     "outDir": "dist",
     "types": ["node"],
-    "paths": {
-      "ws": ["./node_modules/@types/ws/index.d.ts"]
-    },
     "strict": true,
     "skipLibCheck": true,
     "verbatimModuleSyntax": true,
@@ -17,6 +14,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src/**/*.ts", "../shared/src/**/*.ts", "../tests/**/*.ts"],
+  "include": ["src/**/*.ts", "../shared/src/**/*.ts"],
   "exclude": ["dist", "node_modules"]
 }

@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "paths": {
+      "ws": ["./node_modules/@types/ws/index.d.ts"]
+    }
+  },
+  "include": ["../shared/src/**/*.ts", "../tests/**/*.ts"],
+  "exclude": ["dist", "node_modules", "../tests/ui/**/*.ts"]
+}

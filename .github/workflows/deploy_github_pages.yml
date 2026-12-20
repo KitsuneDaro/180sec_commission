@@ -28,6 +28,7 @@ jobs:
           cache-dependency-path: |
             client/package-lock.json
             server/package-lock.json
+            tests/package-lock.json
       - name: Install dependencies
         working-directory: client
         run: npm ci
@@ -35,6 +36,7 @@ jobs:
         working-directory: client
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_WS_URL: ${{ vars.VITE_WS_URL }}
         run: npm run build
       - name: Lint client
         working-directory: client
@@ -47,6 +49,15 @@ jobs:
         run: npm test
       - name: Lint server and shared contract
         run: server/node_modules/.bin/oxlint server/src shared/src tests
+      - name: Install UI test dependencies
+        working-directory: tests
+        run: npm ci
+      - name: Install Playwright browser
+        working-directory: tests
+        run: npx playwright install --with-deps chromium
+      - name: Test client flows with Playwright
+        working-directory: tests
+        run: npm run test:e2e
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v3

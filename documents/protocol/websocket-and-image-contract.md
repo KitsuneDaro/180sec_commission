@@ -53,3 +53,5 @@
 - 抽選時は両 queue をシャッフルし、先頭から1対1で組み合わせる。未成立分は次の抽選へ残す。
 - `matched` は同じ `matchId` / `endsAt` を双方へ送り、依頼文は painter にのみ送る。締切は `endsAt = serverTime + 180,000`。
 - queue 中の `leave_queue` / 切断はすぐに登録を外す。進行中の相手切断は相手へ `peer_disconnected` を送り、timeout は双方へ `match_timeout` を送って match を解放する。
+- client は `VITE_WS_URL` で `/ws` を含む WebSocket 接続先を指定する。未指定の開発環境では `ws://localhost:3000/ws` を使用し、未指定の production build は接続先未設定として接続操作を無効にする。
+- client は接続時と20秒ごとに JSON `ping` を送り、`tick_sync` の server time を基準に抽選までの表示を更新する。接続が切れると local queue/match 表示を破棄し、1秒から最大15秒までの指数間隔で再接続する。再接続時に queue へ自動復帰しない。
