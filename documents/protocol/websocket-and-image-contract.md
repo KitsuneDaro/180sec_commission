@@ -2,6 +2,8 @@
 
 この文書は [実装計画](../../.github/prompts/implementation-plan.md) と [`abstract.md`](../../.github/prompts/abstract.md) に基づく通信・マッチング契約と実装状態を記録する。TypeScript の定義は [`shared/src/protocol.ts`](../../shared/src/protocol.ts) を参照する。
 
+抽選時刻、ペアリング、待機継続、match 解放の詳細は [抽選・マッチング仕様](../server/matching-and-draw.md) を参照する。
+
 ## 制御メッセージ
 
 クライアントからサーバーへ送る JSON メッセージ:
