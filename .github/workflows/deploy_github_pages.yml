@@ -32,33 +32,22 @@ jobs:
       - name: Install dependencies
         working-directory: client
         run: npm ci
-      - name: Build client
-        working-directory: client
-        env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
-          VITE_WS_URL: ${{ vars.VITE_WS_URL }}
-          VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
-        run: npm run build
-      - name: Lint client
-        working-directory: client
-        run: npm run lint
       - name: Install server dependencies
         working-directory: server
         run: npm ci
-      - name: Test server and shared contract
-        working-directory: server
-        run: npm test
-      - name: Lint server and shared contract
-        run: server/node_modules/.bin/oxlint server/src shared/src tests
       - name: Install UI test dependencies
         working-directory: tests
         run: npm ci
       - name: Install Playwright browser
         working-directory: tests
         run: npx playwright install --with-deps chromium
-      - name: Test client flows with Playwright
+      - name: Run regression tests
         working-directory: tests
-        run: npm run test:e2e
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_WS_URL: ${{ vars.VITE_WS_URL }}
+          VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
+        run: npm --silent run test:regression
       - name: Upload GitHub Pages artifact
         if: github.event_name == 'push' && github.ref == 'refs/heads/master'
         uses: actions/upload-pages-artifact@v3

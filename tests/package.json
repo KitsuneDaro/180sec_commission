@@ -2,7 +2,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test:e2e": "playwright test --config ../client/playwright.config.ts"
+    "test:e2e": "playwright test --config ../client/playwright.config.ts",
+    "test:regression": "node ../scripts/run-regression-tests.mjs"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.1"

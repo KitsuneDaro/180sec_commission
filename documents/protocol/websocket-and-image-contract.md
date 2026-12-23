@@ -42,7 +42,7 @@
 
 ## サーバー接続と検証
 
-`server/` は client と独立した npm project とする。`npm run dev` は TypeScript の開発起動、`npm run build` はコンパイル、`npm test` は server と共有契約のテスト、`npm run lint` は server の lint を実行する。CI は repository root から server/shared/tests を lint する。
+`server/` は client と独立した npm project とする。`npm run dev` は TypeScript の開発起動、`npm run build` はコンパイル、`npm test` は server と共有契約のテスト、`npm run lint` は server の lint を実行する。回帰テスト全体は repository root から `npm --prefix tests --silent run test:regression` で実行し、CI も同じスクリプトを使う。
 
 - HTTP `GET /health` は `{ "status": "ok" }` を返し、WebSocket は `/ws` で同じ HTTP server に接続する。
 - Production は `ALLOWED_ORIGINS` に許可する Origin をカンマ区切りで設定する。未設定なら起動時に失敗する。開発時の既定値は localhost の Vite port 5173/5174 のみ。
