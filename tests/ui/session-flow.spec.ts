@@ -41,7 +41,7 @@ test('requester validates the prompt and can cancel the queue', async ({ page })
   await expect(page.locator('#request-meta')).toContainText('31 / 30')
   await expect(joinButton).toBeDisabled()
 
-  await requestInput.fill('雨上がりの窓辺で眠る白い猫')
+  await requestInput.fill('あなたの好きなキャラクターを描いてください！')
   await expect(joinButton).toBeEnabled()
   await joinButton.click()
   await expect(page.getByRole('heading', { name: '抽選を待っています' })).toBeVisible()

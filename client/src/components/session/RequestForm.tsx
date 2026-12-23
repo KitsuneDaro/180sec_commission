@@ -25,7 +25,7 @@ export function RequestForm({
         id="request-text"
         value={requestText}
         onChange={(event) => onRequestTextChange(event.target.value)}
-        placeholder="例：雨上がりの窓辺で眠る白い猫"
+        placeholder="例：あなたの好きなキャラクターを描いてください！"
         rows={4}
         aria-describedby="request-meta"
       />
