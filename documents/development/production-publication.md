@@ -35,6 +35,8 @@ npm ci --include=dev && npm run build
 6. `develop/main` または `master` をpushすると、ワークフローがテスト・本番build・Pages deployを実行する。
 7. Pages の公開 URL は `https://kitsunedaro.github.io/180sec_commission/` を確認する。
 
+`VITE_WS_URL` を設定後に反映されない場合は、GitHub Actions → Deploy workflow を開き、失敗や警告がないか確認する。設定はリポジトリ変数または `github-pages` Environment変数に登録できる。`VITE_WS_URL` が空ならビルドはエラーで停止する。設定後は **Run workflow** または対象ブランチへのpushで再ビルドする。
+
 ALLOWED_ORIGINS は GitHub Pages の Origin に完全一致させる。末尾スラッシュは含めない。
 
 ## 公開後の確認

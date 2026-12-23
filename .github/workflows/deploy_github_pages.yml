@@ -13,6 +13,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    environment: github-pages
     permissions:
       contents: read
       pages: read
@@ -50,21 +51,26 @@ jobs:
           VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
         run: npm --silent run test:regression
       - name: Build GitHub Pages client
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main'))
         working-directory: client
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
           VITE_WS_URL: ${{ vars.VITE_WS_URL }}
           VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
-        run: npm run build
+        run: |
+          if [ -z "$VITE_WS_URL" ]; then
+            echo "::error::VITE_WS_URL is not set in repository or github-pages environment variables"
+            exit 1
+          fi
+          npm run build
       - name: Upload GitHub Pages artifact
-        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main')
+        if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main'))
         uses: actions/upload-pages-artifact@v3
         with:
           path: client/dist
 
   deploy:
-    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main')
+    if: github.event_name == 'workflow_dispatch' || (github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main'))
     needs: build
     runs-on: ubuntu-latest
     permissions:
