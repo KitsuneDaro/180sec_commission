@@ -15,6 +15,16 @@
 
 Render 側の作業中はリポジトリへのコード変更を止める必要はないが、サーバー再起動を伴うため公開中の利用者が切断される。作業前に利用者へ告知する。
 
+## Render ビルド失敗時
+
+`Cannot find type definition file for 'node'` が表示された場合は、ビルド時に開発依存が省略されている。リポジトリの `render.yaml` は次のビルドコマンドを使う。
+
+```text
+npm ci --include=dev && npm run build
+```
+
+修正をpushした後は Render の **Manual Deploy → Clear build cache & deploy** を実行する。
+
 ## GitHub Pages の設定
 
 1. GitHub のリポジトリ → Settings → Pages を開く。

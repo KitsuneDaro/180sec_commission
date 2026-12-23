@@ -38,6 +38,17 @@ export class Matchmaker {
         this.requesterQueue.push({ peer, text });
         return true;
     }
+    updateRequester(peer, text) {
+        if (this.queuedPeers.get(peer) !== 'requester') {
+            return false;
+        }
+        const queuedRequester = this.requesterQueue.find((requester) => requester.peer === peer);
+        if (!queuedRequester) {
+            return false;
+        }
+        queuedRequester.text = text;
+        return true;
+    }
     joinPainter(peer) {
         if (!this.isAvailable(peer)) {
             return false;

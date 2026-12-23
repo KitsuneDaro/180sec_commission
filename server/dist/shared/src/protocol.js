@@ -1,4 +1,4 @@
-export const REQUEST_TEXT_MAX_LENGTH = 100;
+export const REQUEST_TEXT_MAX_LENGTH = 30;
 export const MATCH_INTERVAL_MS = 30_000;
 export const DRAWING_DURATION_MS = 180_000;
 export const HEARTBEAT_INTERVAL_MS = 30_000;

@@ -1,7 +1,9 @@
 import { createServer } from 'node:http';
-import { HEARTBEAT_INTERVAL_MS, IMAGE_ENCODING, IMAGE_HEADER_BYTES, IMAGE_PROTOCOL_VERSION, MAX_IMAGE_FRAME_BYTES, RAW_IMAGE_BYTES, REQUEST_TEXT_MAX_LENGTH, } from '../../shared/src/protocol.js';
+import { HEARTBEAT_INTERVAL_MS, MAX_IMAGE_FRAME_BYTES } from '../../shared/src/protocol.js';
 import { WebSocket, WebSocketServer } from 'ws';
 import { Matchmaker } from './matchmaker.js';
+import { decodeText, isValidImageFrame, toBuffer, validateClientMessage, } from './message-validation.js';
+import { rejectUpgrade } from './server-types.js';
 const DEVELOPMENT_ORIGINS = [
     'http://localhost:5173',
     'http://127.0.0.1:5173',
@@ -16,149 +18,12 @@ const getConfiguredOrigins = () => {
         ?.split(',')
         .map((origin) => origin.trim())
         .filter(Boolean);
-    if (configuredOrigins?.length) {
+    if (configuredOrigins?.length)
         return configuredOrigins;
-    }
     if (process.env.NODE_ENV === 'production') {
         throw new Error('ALLOWED_ORIGINS must be configured in production');
     }
     return DEVELOPMENT_ORIGINS;
-};
-const isRecord = (value) => typeof value === 'object' && value !== null && !Array.isArray(value);
-const hasExactKeys = (value, expectedKeys) => Object.keys(value).length === expectedKeys.length &&
-    expectedKeys.every((key) => Object.hasOwn(value, key));
-const isValidMatchId = (value) => typeof value === 'string' && value.length > 0 && value.length <= 128;
-const isRtcSignal = (value) => {
-    if (!isRecord(value) || typeof value.type !== 'string') {
-        return false;
-    }
-    if (value.type === 'offer' || value.type === 'answer') {
-        return hasExactKeys(value, ['type', 'sdp']) &&
-            typeof value.sdp === 'string' &&
-            value.sdp.length > 0 &&
-            value.sdp.length <= 24_000;
-    }
-    if (value.type !== 'ice_candidate') {
-        return false;
-    }
-    const keys = Object.hasOwn(value, 'usernameFragment')
-        ? ['type', 'candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment']
-        : ['type', 'candidate', 'sdpMid', 'sdpMLineIndex'];
-    return hasExactKeys(value, keys) &&
-        typeof value.candidate === 'string' &&
-        value.candidate.length > 0 &&
-        value.candidate.length <= 2_048 &&
-        ((typeof value.sdpMid === 'string' && value.sdpMid.length <= 256) ||
-            value.sdpMid === null) &&
-        (value.sdpMLineIndex === null ||
-            (typeof value.sdpMLineIndex === 'number' &&
-                Number.isSafeInteger(value.sdpMLineIndex) &&
-                value.sdpMLineIndex >= 0)) &&
-        (!Object.hasOwn(value, 'usernameFragment') ||
-            (typeof value.usernameFragment === 'string' && value.usernameFragment.length <= 256) ||
-            value.usernameFragment === null);
-};
-const decodeText = (data) => {
-    if (Buffer.isBuffer(data)) {
-        return data.toString('utf8');
-    }
-    if (data instanceof ArrayBuffer) {
-        return Buffer.from(data).toString('utf8');
-    }
-    return Buffer.concat(data).toString('utf8');
-};
-const toBuffer = (data) => {
-    if (Buffer.isBuffer(data)) {
-        return data;
-    }
-    if (data instanceof ArrayBuffer) {
-        return Buffer.from(data);
-    }
-    return Buffer.concat(data);
-};
-const isValidImageFrame = (frame) => {
-    if (frame.length < IMAGE_HEADER_BYTES ||
-        frame.length > MAX_IMAGE_FRAME_BYTES ||
-        frame[0] !== IMAGE_PROTOCOL_VERSION) {
-        return false;
-    }
-    const encoding = frame[1];
-    const payload = frame.subarray(IMAGE_HEADER_BYTES);
-    if (encoding === IMAGE_ENCODING.raw) {
-        return payload.length === RAW_IMAGE_BYTES;
-    }
-    if (encoding !== IMAGE_ENCODING.rle || payload.length === 0 || payload.length % 2 !== 0) {
-        return false;
-    }
-    let decodedLength = 0;
-    for (let index = 0; index < payload.length; index += 2) {
-        const runLength = payload[index];
-        if (runLength === undefined || runLength === 0) {
-            return false;
-        }
-        decodedLength += runLength;
-    }
-    return decodedLength === RAW_IMAGE_BYTES;
-};
-const validateClientMessage = (value) => {
-    if (!isRecord(value) || typeof value.type !== 'string') {
-        return { error: 'invalid_message' };
-    }
-    switch (value.type) {
-        case 'join_requester': {
-            if (!hasExactKeys(value, ['type', 'text']) || typeof value.text !== 'string') {
-                return { error: 'invalid_message' };
-            }
-            if (value.text.trim().length === 0 ||
-                Array.from(value.text).length > REQUEST_TEXT_MAX_LENGTH) {
-                return { error: 'invalid_request' };
-            }
-            return { message: { type: 'join_requester', text: value.text } };
-        }
-        case 'join_painter':
-        case 'leave_queue':
-        case 'ping':
-            if (!hasExactKeys(value, ['type'])) {
-                return { error: 'invalid_message' };
-            }
-            return { message: { type: value.type } };
-        case 'rtc_signal':
-            if (!hasExactKeys(value, ['type', 'matchId', 'signal']) ||
-                !isValidMatchId(value.matchId) ||
-                !isRtcSignal(value.signal)) {
-                return { error: 'invalid_message' };
-            }
-            return {
-                message: {
-                    type: 'rtc_signal',
-                    matchId: value.matchId,
-                    signal: value.signal,
-                },
-            };
-        case 'request_relay':
-        case 'begin_p2p_delivery':
-        case 'cancel_p2p_delivery':
-        case 'p2p_delivery_received':
-            if (!hasExactKeys(value, ['type', 'matchId']) || !isValidMatchId(value.matchId)) {
-                return { error: 'invalid_message' };
-            }
-            return {
-                message: {
-                    type: value.type,
-                    matchId: value.matchId,
-                },
-            };
-        default:
-            return { error: 'invalid_message' };
-    }
-};
-const rejectUpgrade = (socket, statusCode) => {
-    const statusText = {
-        400: 'Bad Request',
-        403: 'Forbidden',
-        404: 'Not Found',
-    }[statusCode];
-    socket.end(`HTTP/1.1 ${statusCode} ${statusText}\r\nConnection: close\r\n\r\n`);
 };
 export const createApplicationServer = (options = {}) => {
     const allowedOrigins = new Set(options.allowedOrigins ?? getConfiguredOrigins());
@@ -194,17 +59,15 @@ export const createApplicationServer = (options = {}) => {
     const sendMessage = (socket, message) => {
         if (socket.readyState === WebSocket.OPEN) {
             socket.send(JSON.stringify(message), (error) => {
-                if (error) {
+                if (error)
                     logger('warn', 'websocket_send_failed');
-                }
             });
         }
     };
     const sendTickSync = (socket) => {
-        const serverTime = now();
         sendMessage(socket, {
             type: 'tick_sync',
-            serverTime,
+            serverTime: now(),
             nextBatchInMs: matchmaker.getNextBatchInMs(),
         });
     };
@@ -242,9 +105,8 @@ export const createApplicationServer = (options = {}) => {
             sendBinary: (frame, callback) => {
                 if (aliveSocket.readyState === WebSocket.OPEN) {
                     aliveSocket.send(frame, { binary: true }, (error) => {
-                        if (error) {
+                        if (error)
                             logger('warn', 'websocket_image_relay_failed');
-                        }
                         callback(error ?? undefined);
                     });
                     return;
@@ -283,49 +145,46 @@ export const createApplicationServer = (options = {}) => {
                 sendMessage(aliveSocket, { type: 'error', code: validation.error });
                 return;
             }
-            switch (validation.message.type) {
+            const message = validation.message;
+            switch (message.type) {
                 case 'join_requester':
-                    if (!matchmaker.joinRequester(peer, validation.message.text)) {
+                    if (!matchmaker.joinRequester(peer, message.text))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
+                    break;
+                case 'update_requester':
+                    if (!matchmaker.updateRequester(peer, message.text))
+                        sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
                     break;
                 case 'join_painter':
-                    if (!matchmaker.joinPainter(peer)) {
+                    if (!matchmaker.joinPainter(peer))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
                 case 'leave_queue':
-                    if (!matchmaker.leaveQueue(peer)) {
+                    if (!matchmaker.leaveQueue(peer))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
                 case 'ping':
                     sendTickSync(aliveSocket);
                     break;
                 case 'rtc_signal':
-                    if (!matchmaker.relaySignal(peer, validation.message.matchId, validation.message.signal)) {
+                    if (!matchmaker.relaySignal(peer, message.matchId, message.signal))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
                 case 'request_relay':
-                    if (!matchmaker.requestRelay(peer, validation.message.matchId)) {
+                    if (!matchmaker.requestRelay(peer, message.matchId))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
                 case 'begin_p2p_delivery':
-                    if (!matchmaker.beginP2PDelivery(peer, validation.message.matchId)) {
+                    if (!matchmaker.beginP2PDelivery(peer, message.matchId))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
                 case 'cancel_p2p_delivery':
-                    if (!matchmaker.cancelP2PDelivery(peer, validation.message.matchId)) {
+                    if (!matchmaker.cancelP2PDelivery(peer, message.matchId))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
                 case 'p2p_delivery_received':
-                    if (!matchmaker.confirmP2PDelivery(peer, validation.message.matchId)) {
+                    if (!matchmaker.confirmP2PDelivery(peer, message.matchId))
                         sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' });
-                    }
                     break;
             }
         });
@@ -333,21 +192,16 @@ export const createApplicationServer = (options = {}) => {
             matchmaker.disconnect(peer);
             logger('info', 'websocket_disconnected');
         });
-        aliveSocket.on('error', () => {
-            logger('warn', 'websocket_connection_error');
-        });
+        aliveSocket.on('error', () => logger('warn', 'websocket_connection_error'));
         logger('info', 'websocket_connected');
         sendTickSync(aliveSocket);
     });
-    webSocketServer.on('error', () => {
-        logger('error', 'websocket_server_error');
-    });
+    webSocketServer.on('error', () => logger('error', 'websocket_server_error'));
     const heartbeatTimer = setInterval(() => {
         for (const webSocket of webSocketServer.clients) {
             const aliveSocket = webSocket;
-            if (aliveSocket.readyState !== WebSocket.OPEN) {
+            if (aliveSocket.readyState !== WebSocket.OPEN)
                 continue;
-            }
             if (!aliveSocket.isAlive) {
                 logger('warn', 'websocket_heartbeat_timeout');
                 aliveSocket.terminate();
@@ -361,20 +215,18 @@ export const createApplicationServer = (options = {}) => {
     const close = async () => {
         clearInterval(heartbeatTimer);
         matchmaker.close();
-        for (const webSocket of webSocketServer.clients) {
+        for (const webSocket of webSocketServer.clients)
             webSocket.terminate();
-        }
         await new Promise((resolve, reject) => {
             if (!httpServer.listening) {
                 resolve();
                 return;
             }
             httpServer.close((error) => {
-                if (error) {
+                if (error)
                     reject(error);
-                    return;
-                }
-                resolve();
+                else
+                    resolve();
             });
         });
     };
