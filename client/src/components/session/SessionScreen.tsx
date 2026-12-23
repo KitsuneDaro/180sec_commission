@@ -133,7 +133,7 @@ export function SessionScreen({
           {lastDeliveredImage && (
             <ReceivedDrawing
               image={lastDeliveredImage}
-              title={deliveredImage ? '納品しました' : '前回の作品'}
+              title={deliveredImage ? '絵を納品しました' : '前回の作品'}
               celebration={deliveredImage !== null}
             />
           )}

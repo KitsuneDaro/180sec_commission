@@ -165,7 +165,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
     }
     const canvasBox = visibleLayout[0]!
     const buttonBox = visibleLayout[1]!
-    expect(canvasBox.y + canvasBox.height).toBeLessThanOrEqual(buttonBox.y)
+    expect(canvasBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height)
     const panelBox = await painterPage.locator('.layer-panel').boundingBox()
     expect(panelBox).not.toBeNull()
     expect(panelBox!.width).toBeLessThan(160)
@@ -183,8 +183,8 @@ test('painter can draw, deliver once, and the requester sees the received image'
       expect(box!.x + box!.width).toBeLessThanOrEqual(390)
       expect(box!.y + box!.height).toBeLessThanOrEqual(667)
     }
-    expect(mobileDrawingBoxes[0]!.y + mobileDrawingBoxes[0]!.height)
-      .toBeLessThanOrEqual(mobileDrawingBoxes[1]!.y)
+    expect(mobileDrawingBoxes[0]!.y)
+      .toBeGreaterThanOrEqual(mobileDrawingBoxes[1]!.y + mobileDrawingBoxes[1]!.height)
     await painterPage.setViewportSize({ width: 1280, height: 720 })
     await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
@@ -275,7 +275,12 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await painterPage.mouse.down()
     await painterPage.mouse.move(bounds!.x + bounds!.width * 320 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 8 })
     await painterPage.mouse.up()
+    painterPage.once('dialog', (dialog) => dialog.accept())
     await painterPage.getByRole('button', { name: '全消去' }).click()
+    await expect(painterPage.getByRole('button', { name: 'UNDO' })).toBeEnabled()
+    await painterPage.getByRole('button', { name: 'UNDO' }).click()
+    await expect(painterPage.getByRole('button', { name: 'REDO' })).toBeEnabled()
+    await painterPage.getByRole('button', { name: 'REDO' }).click()
     await expect.poll(() => drawingCanvas.evaluate((canvas) => {
       const context = canvas.getContext('2d')
       if (!context) {
@@ -296,10 +301,16 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await painterPage.mouse.move(bounds!.x + bounds!.width * 320 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 8 })
     await painterPage.mouse.up()
 
+    painterPage.once('dialog', (dialog) => dialog.accept())
     await painterPage.getByRole('button', { name: '完成して納品' }).click()
     await expect(requesterPage.getByRole('heading', { name: '絵が届きました' })).toBeVisible()
     const receivedCanvas = requesterPage.locator('.received-canvas')
     await expect(receivedCanvas).toBeVisible()
+    const receivedTitleBox = await requesterPage.getByRole('heading', { name: '絵が届きました' }).boundingBox()
+    const receivedCanvasBox = await receivedCanvas.boundingBox()
+    expect(receivedTitleBox).not.toBeNull()
+    expect(receivedCanvasBox).not.toBeNull()
+    expect(receivedTitleBox!.y).toBeLessThan(receivedCanvasBox!.y)
     await expect(requesterPage.locator('.received-drawing')).toHaveClass(/is-celebrating/)
     await expect(requesterPage.locator('.delivery-confetti .confetti-piece')).toHaveCount(28)
     await expect(requesterPage.getByRole('button', { name: '画像を保存' })).toBeVisible()
@@ -329,7 +340,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
     expect(pixelCount.centerPixel).toBe(0)
     expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount - 2)
     await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
-    await expect(painterPage.getByRole('heading', { name: '納品しました' })).toBeVisible()
+    await expect(painterPage.getByRole('heading', { name: '絵を納品しました' })).toBeVisible()
     await expect(painterPage.locator('.received-canvas')).toBeVisible()
     await expect(painterPage.locator('.received-drawing')).toHaveClass(/is-celebrating/)
     await expect(painterPage.locator('.delivery-confetti .confetti-piece')).toHaveCount(28)
@@ -534,6 +545,7 @@ test('painter delivery falls back to the WebSocket relay when WebRTC is unavaila
 
     await expect(painterPage.getByText('P2P接続を確立できないため、サーバー中継に切り替えました。'))
       .toBeVisible({ timeout: 8000 })
+    painterPage.once('dialog', (dialog) => dialog.accept())
     await painterPage.getByRole('button', { name: '完成して納品' }).click()
     await expect(requesterPage.getByRole('heading', { name: '絵が届きました' }))
       .toBeVisible({ timeout: 8000 })

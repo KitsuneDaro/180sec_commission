@@ -20,7 +20,7 @@
 .session-screen.is-drawing .drawing-workspace {
   height: 100%;
   min-height: 0;
-  grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
   align-content: start;
   gap: 5px;
   overflow: hidden;
@@ -138,6 +138,26 @@
   width: 100%;
   flex-wrap: wrap;
   gap: 8px;
+}
+
+.drawing-actions {
+  display: grid;
+  width: min(100%, 512px);
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.clear-layer-button {
+  min-height: 42px;
+  border-color: #b84d45;
+  background: #fff7f5;
+  color: #a43d35;
+}
+
+.clear-layer-button:not(:disabled):hover {
+  border-color: #7d2d27;
+  background: #f8e8e5;
 }
 
 .drawing-tools .secondary-button[aria-pressed="true"] {
@@ -274,14 +294,14 @@
 }
 
 .drawing-deliver-button {
-  width: min(100%, 512px);
+  width: 100%;
 }
 
 .received-drawing {
   position: relative;
-  justify-items: start;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
+  justify-items: center;
+  grid-template-columns: 1fr;
+  align-items: start;
   gap: 12px;
   padding: 12px;
   border: 1px solid var(--line);
@@ -340,7 +360,7 @@
 .received-drawing.is-compact {
   width: min(100%, 460px);
   justify-self: center;
-  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-columns: 1fr;
   margin: 0;
   padding: 6px 10px;
 }
@@ -420,8 +440,8 @@
   width: 100%;
   min-height: 0;
   box-sizing: border-box;
-  grid-template-columns: auto minmax(0, 1fr);
-  align-items: center;
+  grid-template-columns: 1fr;
+  align-items: start;
   gap: 12px;
   margin: 0;
   padding: 8px 12px;
@@ -434,17 +454,17 @@
 
 .session-screen.is-received .received-canvas,
 .session-screen.is-completed .received-canvas {
-  width: min(38svh, 320px, calc(100vw - 130px));
-  max-height: 38svh;
+  width: min(46svh, 420px, calc(100vw - 130px));
+  max-height: 46svh;
 }
 
 .session-screen.is-completed .received-drawing {
-  max-height: 42svh;
+  max-height: 52svh;
 }
 
 .session-screen.is-completed .received-canvas {
-  width: min(32svh, 280px, calc(100vw - 130px));
-  max-height: 32svh;
+  width: min(46svh, 420px, calc(100vw - 130px));
+  max-height: 46svh;
 }
 
 .session-screen.is-received .request-form {

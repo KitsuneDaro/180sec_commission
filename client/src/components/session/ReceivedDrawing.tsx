@@ -86,6 +86,9 @@ export function ReceivedDrawing({
           {actionMessage}
         </div>
       )}
+      <div className="received-drawing-caption">
+        <h2>{title}</h2>
+      </div>
       <div className="received-artwork">
         <div className="received-artwork-actions" aria-label="画像操作">
           <button type="button" className="image-action-button" onClick={() => void saveImage()}>画像を保存</button>
@@ -103,9 +106,6 @@ export function ReceivedDrawing({
             {confettiPieces.map((piece) => <span key={piece} className={`confetti-piece piece-${piece % 7}`} />)}
           </div>
         )}
-      </div>
-      <div className="received-drawing-caption">
-        <h2>{title}</h2>
       </div>
     </section>
   )

@@ -57,6 +57,8 @@ export function DrawingWorkspace({
   const [penSize, setPenSize] = useState(5)
   const [eraserSize, setEraserSize] = useState(5)
   const [tone, setTone] = useState(8)
+  const [canUndo, setCanUndo] = useState(false)
+  const [canRedo, setCanRedo] = useState(false)
   const [pendingDeliveryVersion, setPendingDeliveryVersion] = useState<number | null>(null)
   const autoDeliveryMatchRef = useRef<string | null>(null)
   const deliverDrawingRef = useRef<((automatic?: boolean) => void) | null>(null)
@@ -291,6 +293,8 @@ export function DrawingWorkspace({
     })
     if (undoStackRef.current.length > MAX_HISTORY_ENTRIES) undoStackRef.current.shift()
     redoStackRef.current = []
+    setCanUndo(true)
+    setCanRedo(false)
   }
 
   const restoreSnapshot = (
@@ -310,6 +314,8 @@ export function DrawingWorkspace({
     })
     if (destination.length > MAX_HISTORY_ENTRIES) destination.shift()
     context.putImageData(snapshot.image, 0, 0)
+    setCanUndo(undoStackRef.current.length > 0)
+    setCanRedo(destination.length > 0)
     redrawCanvas()
   }
 
@@ -465,6 +471,7 @@ export function DrawingWorkspace({
     const canvas = layerCanvasRef.current[activeLayer]
     const context = canvas?.getContext('2d')
     if (!context || isSending) return
+    if (!window.confirm('現在のレイヤーをすべて消去しますか？')) return
     recordUndoSnapshot(activeLayer)
     context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
     redrawCanvas()
@@ -489,6 +496,7 @@ export function DrawingWorkspace({
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
     if (!canvas || !context || isSending || (!automatic && remainingMs <= 0)) return
+    if (!automatic && !window.confirm('この絵を納品しますか？')) return
     try {
       const deliveryCanvas = document.createElement('canvas')
       deliveryCanvas.width = CANVAS_WIDTH
@@ -593,6 +601,8 @@ export function DrawingWorkspace({
         tool={tool}
         eraserEnabled={eraserEnabled}
         isSending={isSending}
+        canUndo={canUndo}
+        canRedo={canRedo}
         activeLayerVisibility={layers[activeLayer]?.visibility ?? 'visible'}
         onToolChange={(value) => {
           toolRef.current = value
@@ -610,7 +620,11 @@ export function DrawingWorkspace({
             setTool('pen')
           }
         }}
+        onUndo={undo}
+        onRedo={redo}
         onClearActiveLayer={clearActiveCanvas}
+        onDeliver={() => deliverDrawing()}
+        remainingMs={remainingMs}
       />
 
       <div className="drawing-options" aria-label="ペンとトーン設定">
@@ -652,14 +666,6 @@ export function DrawingWorkspace({
         />
       </div>
 
-      <button
-        className="continue-button drawing-deliver-button"
-        type="button"
-        disabled={isSending || remainingMs <= 0}
-        onClick={() => deliverDrawing()}
-      >
-        {isSending ? '送信中…' : '完成して納品'} <span aria-hidden="true">→</span>
-      </button>
     </section>
   )
 }
