@@ -12,8 +12,35 @@ type DrawingWorkspaceProps = {
   onError: (message: string) => void
 }
 
-type DrawingTool = 'pen' | 'eraser'
+type DrawingTool = 'pen' | 'eraser' | 'tone' | 'eyedropper' | 'bucket'
+type LayerVisibility = 'visible' | 'draft' | 'hidden'
+type LayerState = { name: string; visibility: LayerVisibility }
 type CanvasPoint = { x: number; y: number }
+
+const INITIAL_LAYERS: LayerState[] = [
+  { name: 'レイヤー1', visibility: 'visible' },
+  { name: 'レイヤー2', visibility: 'visible' },
+  { name: 'レイヤー3', visibility: 'visible' },
+  { name: 'レイヤー4', visibility: 'visible' },
+  { name: 'レイヤー5', visibility: 'visible' },
+]
+
+const toneToGray = (tone: number) => 255 - Math.round((255 * tone) / 8)
+
+const grayToTone = (gray: number) => {
+  if (gray <= 0) return 8
+  if (gray >= 255) return 0
+  let closest = 1
+  let closestDistance = Number.POSITIVE_INFINITY
+  for (let tone = 1; tone <= 7; tone += 1) {
+    const distance = Math.abs(toneToGray(tone) - gray)
+    if (distance < closestDistance) {
+      closestDistance = distance
+      closest = tone
+    }
+  }
+  return closest
+}
 
 export function DrawingWorkspace({
   match,
@@ -23,20 +50,32 @@ export function DrawingWorkspace({
   onError,
 }: DrawingWorkspaceProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
+  const layerCanvasRef = useRef<HTMLCanvasElement[]>([])
   const isDrawingRef = useRef(false)
+  const lastPointRef = useRef<CanvasPoint | null>(null)
+  const toolRef = useRef<DrawingTool>('pen')
   const [tool, setTool] = useState<DrawingTool>('pen')
+  const [activeLayer, setActiveLayer] = useState(0)
+  const [layers, setLayers] = useState<LayerState[]>(INITIAL_LAYERS)
+  const [penSize, setPenSize] = useState(64)
+  const [eraserSize, setEraserSize] = useState(128)
+  const [tone, setTone] = useState(8)
   const [pendingDeliveryVersion, setPendingDeliveryVersion] = useState<number | null>(null)
   const isSending = pendingDeliveryVersion === deliveryErrorVersion
 
   useEffect(() => {
-    const canvas = canvasRef.current
-    const context = canvas?.getContext('2d')
-    if (!canvas || !context) {
-      return
-    }
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    layerCanvasRef.current = Array.from({ length: 5 }, () => {
+      const layer = document.createElement('canvas')
+      layer.width = CANVAS_WIDTH
+      layer.height = CANVAS_HEIGHT
+      return layer
+    })
+    redrawCanvas()
   }, [])
+
+  useEffect(() => {
+    redrawCanvas()
+  }, [layers])
 
   const getCanvasPoint = (event: PointerEvent<HTMLCanvasElement>): CanvasPoint => {
     const canvas = event.currentTarget
@@ -47,73 +86,267 @@ export function DrawingWorkspace({
     }
   }
 
-  const drawTo = (context: CanvasRenderingContext2D, point: CanvasPoint) => {
+  const getVisibleComposite = (includeDraft = false): ImageData | null => {
+    const canvas = document.createElement('canvas')
+    canvas.width = CANVAS_WIDTH
+    canvas.height = CANVAS_HEIGHT
+    const context = canvas.getContext('2d')
+    if (!context) return null
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    for (let index = 0; index < layerCanvasRef.current.length; index += 1) {
+      const visibility = layers[index]?.visibility
+      if (visibility === 'hidden' || (visibility === 'draft' && !includeDraft)) continue
+      context.globalAlpha = visibility === 'draft' ? 0.2 : 1
+      context.drawImage(layerCanvasRef.current[index]!, 0, 0)
+    }
+    context.globalAlpha = 1
+    return context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+  }
+
+  const paintComposited = (context: CanvasRenderingContext2D, includeDraft: boolean) => {
+    context.fillStyle = '#fff'
+    context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    for (let index = 0; index < layerCanvasRef.current.length; index += 1) {
+      const visibility = layers[index]?.visibility
+      if (visibility === 'hidden' || (visibility === 'draft' && !includeDraft)) continue
+      const layerContext = layerCanvasRef.current[index]?.getContext('2d')
+      if (!layerContext) continue
+      const source = layerContext.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+      const output = context.createImageData(CANVAS_WIDTH, CANVAS_HEIGHT)
+      for (let pixel = 0; pixel < source.data.length; pixel += 4) {
+        const alpha = source.data[pixel + 3] ?? 0
+        if (alpha === 0) continue
+        const gray = source.data[pixel] ?? 255
+        const sampledTone = gray === 0 ? 8 : grayToTone(gray)
+        const density = sampledTone / 8
+        const x = (pixel / 4) % CANVAS_WIDTH
+        const y = Math.floor(pixel / 4 / CANVAS_WIDTH)
+        const blockX = x % 4
+        const blockY = y % 4
+        const blockIndex = blockY * 4 + blockX
+        const threshold = Math.round(density * 16)
+        const dot = blockIndex < threshold
+        const color = dot ? 0 : 255
+        const offset = pixel
+        output.data[offset] = color
+        output.data[offset + 1] = color
+        output.data[offset + 2] = color
+        output.data[offset + 3] = visibility === 'draft' ? 51 : 255
+      }
+      const temp = document.createElement('canvas')
+      temp.width = CANVAS_WIDTH
+      temp.height = CANVAS_HEIGHT
+      temp.getContext('2d')?.putImageData(output, 0, 0)
+      context.drawImage(temp, 0, 0)
+    }
+  }
+
+  function redrawCanvas() {
+    const canvas = canvasRef.current
+    const context = canvas?.getContext('2d')
+    if (!canvas || !context) return
+    paintComposited(context, true)
+  }
+
+  const drawTo = (
+    context: CanvasRenderingContext2D,
+    point: CanvasPoint,
+    event: PointerEvent<HTMLCanvasElement>,
+  ) => {
+    const pressure = event.pressure > 0 ? event.pressure : 0.5
+    const baseSize = toolRef.current === 'eraser' ? eraserSize : penSize
     context.lineTo(point.x, point.y)
+    context.lineWidth = Math.max(1, baseSize * (0.5 + pressure))
     context.stroke()
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (isSending) {
-      return
-    }
+    if (isSending) return
     event.preventDefault()
     event.currentTarget.setPointerCapture(event.pointerId)
-    isDrawingRef.current = true
-    const context = event.currentTarget.getContext('2d')
-    if (!context) {
-      onError('描画キャンバスを初期化できませんでした。')
+    const point = getCanvasPoint(event)
+    const activeTool = toolRef.current
+
+    if (activeTool === 'eyedropper') {
+      const composite = getVisibleComposite(false)
+      if (!composite) return
+      const x = Math.max(0, Math.min(CANVAS_WIDTH - 1, Math.floor(point.x)))
+      const y = Math.max(0, Math.min(CANVAS_HEIGHT - 1, Math.floor(point.y)))
+      const offset = (y * CANVAS_WIDTH + x) * 4
+      const red = composite.data[offset] ?? 255
+      if (red < 128) setTone(8)
+      else setTone(grayToTone(red))
+      setTool('tone')
+      toolRef.current = 'tone'
       return
     }
-    const point = getCanvasPoint(event)
+
+    if (activeTool === 'bucket') {
+      fillBucket(point)
+      return
+    }
+
+    isDrawingRef.current = true
+    lastPointRef.current = point
+    const layer = layerCanvasRef.current[activeLayer]
+    const context = layer?.getContext('2d')
+    if (!context) {
+      onError('描画レイヤーを初期化できませんでした。')
+      return
+    }
     context.beginPath()
     context.moveTo(point.x, point.y)
-    context.lineWidth = 12
     context.lineCap = 'round'
     context.lineJoin = 'round'
-    context.strokeStyle = tool === 'pen' ? '#000' : '#fff'
-    drawTo(context, point)
+    if (activeTool === 'eraser') {
+      context.clearRect(
+        point.x - eraserSize / 2,
+        point.y - eraserSize / 2,
+        eraserSize,
+        eraserSize,
+      )
+      const displayContext = canvasRef.current?.getContext('2d')
+      displayContext?.clearRect(
+        point.x - eraserSize / 2,
+        point.y - eraserSize / 2,
+        eraserSize,
+        eraserSize,
+      )
+      if (displayContext) {
+        displayContext.fillStyle = '#fff'
+        displayContext.fillRect(
+          point.x - eraserSize / 2,
+          point.y - eraserSize / 2,
+          eraserSize,
+          eraserSize,
+        )
+      }
+      redrawCanvas()
+    } else {
+      context.globalCompositeOperation = 'source-over'
+      context.strokeStyle = activeTool === 'tone'
+        ? `rgb(${toneToGray(tone)}, ${toneToGray(tone)}, ${toneToGray(tone)})`
+        : '#000'
+      drawTo(context, point, event)
+    }
   }
 
   const handlePointerMove = (event: PointerEvent<HTMLCanvasElement>) => {
-    if (!isDrawingRef.current) {
-      return
-    }
+    if (!isDrawingRef.current) return
     event.preventDefault()
-    const context = event.currentTarget.getContext('2d')
-    if (context) {
-      drawTo(context, getCanvasPoint(event))
+    const layer = layerCanvasRef.current[activeLayer]
+    const context = layer?.getContext('2d')
+    if (!context) return
+    const point = getCanvasPoint(event)
+    if (toolRef.current === 'eraser') {
+      const previous = lastPointRef.current
+      if (previous) {
+        const left = Math.min(previous.x, point.x) - eraserSize / 2
+        const top = Math.min(previous.y, point.y) - eraserSize / 2
+        const width = Math.abs(point.x - previous.x) + eraserSize
+        const height = Math.abs(point.y - previous.y) + eraserSize
+        context.clearRect(left, top, width, height)
+        const displayContext = canvasRef.current?.getContext('2d')
+        displayContext?.clearRect(left, top, width, height)
+        if (displayContext) {
+          displayContext.fillStyle = '#fff'
+          displayContext.fillRect(left, top, width, height)
+        }
+        redrawCanvas()
+      }
+      lastPointRef.current = point
+    } else {
+      drawTo(context, point, event)
     }
   }
 
   const handlePointerEnd = (event: PointerEvent<HTMLCanvasElement>) => {
     isDrawingRef.current = false
+    lastPointRef.current = null
+    const layer = layerCanvasRef.current[activeLayer]
+    const context = layer?.getContext('2d')
+    if (context) context.globalCompositeOperation = 'source-over'
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
+    if (toolRef.current !== 'eraser') {
+      redrawCanvas()
+    }
   }
 
-  const clearCanvas = () => {
-    const canvas = canvasRef.current
-    const context = canvas?.getContext('2d')
-    if (!canvas || !context || isSending) {
-      return
+  const fillBucket = (point: CanvasPoint) => {
+    const reference = getVisibleComposite(false)
+    const layer = layerCanvasRef.current[activeLayer]
+    const context = layer?.getContext('2d')
+    if (!reference || !context) return
+    const targetX = Math.max(0, Math.min(CANVAS_WIDTH - 1, Math.floor(point.x)))
+    const targetY = Math.max(0, Math.min(CANVAS_HEIGHT - 1, Math.floor(point.y)))
+    const targetOffset = (targetY * CANVAS_WIDTH + targetX) * 4
+    const targetRed = reference.data[targetOffset] ?? 255
+    const targetGreen = reference.data[targetOffset + 1] ?? 255
+    const targetBlue = reference.data[targetOffset + 2] ?? 255
+    const targetAlpha = reference.data[targetOffset + 3] ?? 255
+    const fillRed = toneToGray(tone)
+    const layerImage = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    const queue: number[] = [targetY * CANVAS_WIDTH + targetX]
+    const visited = new Uint8Array(CANVAS_WIDTH * CANVAS_HEIGHT)
+
+    const matchesTarget = (index: number) => {
+      const offset = index * 4
+      return Math.abs((reference.data[offset] ?? 0) - targetRed) <= 8 &&
+        Math.abs((reference.data[offset + 1] ?? 0) - targetGreen) <= 8 &&
+        Math.abs((reference.data[offset + 2] ?? 0) - targetBlue) <= 8 &&
+        Math.abs((reference.data[offset + 3] ?? 0) - targetAlpha) <= 8
     }
-    context.fillStyle = '#fff'
-    context.fillRect(0, 0, canvas.width, canvas.height)
+
+    while (queue.length > 0) {
+      const index = queue.pop()
+      if (index === undefined || visited[index]) continue
+      visited[index] = 1
+      if (!matchesTarget(index)) continue
+      const offset = index * 4
+      if (tone === 0) {
+        layerImage.data[offset + 3] = 0
+      } else {
+        layerImage.data[offset] = fillRed
+        layerImage.data[offset + 1] = fillRed
+        layerImage.data[offset + 2] = fillRed
+        layerImage.data[offset + 3] = 255
+      }
+      const x = index % CANVAS_WIDTH
+      const y = Math.floor(index / CANVAS_WIDTH)
+      if (x > 0) queue.push(index - 1)
+      if (x + 1 < CANVAS_WIDTH) queue.push(index + 1)
+      if (y > 0) queue.push(index - CANVAS_WIDTH)
+      if (y + 1 < CANVAS_HEIGHT) queue.push(index + CANVAS_WIDTH)
+    }
+    context.putImageData(layerImage, 0, 0)
+    redrawCanvas()
+  }
+
+  const clearActiveCanvas = () => {
+    const canvas = layerCanvasRef.current[activeLayer]
+    const context = canvas?.getContext('2d')
+    if (!context || isSending) return
+    context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    redrawCanvas()
+  }
+
+  const setLayerVisibility = (index: number, visibility: LayerVisibility) => {
+    setLayers((current) => current.map((layer, layerIndex) =>
+      layerIndex === index ? { ...layer, visibility } : layer,
+    ))
   }
 
   const deliverDrawing = () => {
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
-    if (!canvas || !context || isSending || remainingMs <= 0) {
-      return
-    }
+    if (!canvas || !context || isSending || remainingMs <= 0) return
     try {
-      const pixels = context.getImageData(0, 0, canvas.width, canvas.height)
+      const pixels = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
       const frame = encodeImageFrame(pixelsToOneBitImage(pixels.data))
-      if (onDeliver(frame)) {
-        setPendingDeliveryVersion(deliveryErrorVersion)
-      }
+      if (onDeliver(frame)) setPendingDeliveryVersion(deliveryErrorVersion)
     } catch {
       onError('画像を送信データに変換できませんでした。')
     }
@@ -126,9 +359,7 @@ export function DrawingWorkspace({
         <span className="match-id">MATCH {match.matchId.slice(0, 8)}</span>
       </div>
       <div className="drawing-heading">
-        <div>
-          <p className="match-prompt drawing-prompt">{match.text}</p>
-        </div>
+        <p className="match-prompt drawing-prompt">{match.text}</p>
         <div className="match-timer-row drawing-timer" aria-live="polite">
           <span>残り時間</span>
           <strong>{formatDuration(remainingMs)}</strong>
@@ -136,40 +367,84 @@ export function DrawingWorkspace({
       </div>
 
       <div className="drawing-tools" role="group" aria-label="描画ツール">
-        <button
-          className="secondary-button"
-          type="button"
-          aria-pressed={tool === 'pen'}
-          disabled={isSending}
-          onClick={() => setTool('pen')}
-        >
-          描く
-        </button>
-        <button
-          className="secondary-button"
-          type="button"
-          aria-pressed={tool === 'eraser'}
-          disabled={isSending}
-          onClick={() => setTool('eraser')}
-        >
-          消しゴム
-        </button>
-        <button className="secondary-button" type="button" disabled={isSending} onClick={clearCanvas}>
+        {([
+          ['pen', '描く'],
+          ['eraser', '消しゴム'],
+          ['tone', 'トーン'],
+          ['eyedropper', 'スポイト'],
+          ['bucket', 'バケツ'],
+        ] as [DrawingTool, string][]).map(([value, label]) => (
+          <button
+            key={value}
+            className="secondary-button"
+            type="button"
+            aria-pressed={tool === value}
+            disabled={isSending}
+            onClick={() => {
+              toolRef.current = value
+              setTool(value)
+            }}
+          >
+            {label}
+          </button>
+        ))}
+        <button className="secondary-button" type="button" disabled={isSending} onClick={clearActiveCanvas}>
           全消去
         </button>
       </div>
 
-      <canvas
-        ref={canvasRef}
-        className="drawing-canvas"
-        width={CANVAS_WIDTH}
-        height={CANVAS_HEIGHT}
-        aria-label={`${CANVAS_WIDTH}×${CANVAS_HEIGHT}の白黒キャンバス`}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
-      />
+      <div className="drawing-options" aria-label="ペンとトーン設定">
+        <label>
+          ペンサイズ
+          <input type="range" min="1" max="64" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} />
+          <span>{penSize}px</span>
+        </label>
+        <label>
+          消しゴムサイズ
+          <input type="range" min="1" max="64" value={eraserSize} onChange={(event) => setEraserSize(Number(event.target.value))} />
+          <span>{eraserSize}px</span>
+        </label>
+        <label>
+          トーン濃度
+          <input type="range" min="0" max="8" step="1" value={tone} onChange={(event) => setTone(Number(event.target.value))} />
+          <span>{tone === 0 ? '消しゴム相当' : tone === 8 ? '濃' : `${tone}/8`}</span>
+        </label>
+      </div>
+
+      <div className="drawing-layout">
+        <canvas
+          ref={canvasRef}
+          className="drawing-canvas"
+          width={CANVAS_WIDTH}
+          height={CANVAS_HEIGHT}
+          aria-label={`${CANVAS_WIDTH}×${CANVAS_HEIGHT}の白黒キャンバス`}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+        />
+        <div className="layer-panel" role="group" aria-label="レイヤー">
+          {layers.map((layer, index) => (
+            <div className={`layer-row${activeLayer === index ? ' is-active' : ''}`} key={layer.name}>
+              <button type="button" className="layer-name" disabled={isSending} onClick={() => setActiveLayer(index)}>
+                {index + 1}. {layer.name}
+              </button>
+              {(['visible', 'draft', 'hidden'] as LayerVisibility[]).map((visibility) => (
+                <button
+                  key={visibility}
+                  type="button"
+                  aria-label={`${layer.name}${visibility === 'visible' ? '表示' : visibility === 'draft' ? '下書き表示' : '非表示'}`}
+                  aria-pressed={layer.visibility === visibility}
+                  disabled={isSending}
+                  onClick={() => setLayerVisibility(index, visibility)}
+                >
+                  {visibility === 'visible' ? '表示' : visibility === 'draft' ? '下書き' : '非表示'}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
 
       <button
         className="continue-button drawing-deliver-button"

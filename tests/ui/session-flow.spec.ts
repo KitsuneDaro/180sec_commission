@@ -82,6 +82,12 @@ test('painter can draw, deliver once, and the requester sees the received image'
 
     const drawingCanvas = painterPage.locator('.drawing-canvas')
     await expect(drawingCanvas).toBeVisible({ timeout: 8000 })
+    await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
+    await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
+    await expect(painterPage.getByRole('slider', { name: 'ペンサイズ' })).toBeVisible()
+    await expect(painterPage.getByRole('slider', { name: '消しゴムサイズ' })).toBeVisible()
+    await expect(painterPage.getByRole('slider', { name: 'トーン濃度' })).toBeVisible()
+    await expect(painterPage.locator('.layer-row')).toHaveCount(5)
     await expect(painterPage.getByText(
       'P2P接続が確立しました。画像は直接送信されます。',
     )).toBeVisible({ timeout: 8000 })
