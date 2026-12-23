@@ -591,6 +591,31 @@
   background: var(--mint);
 }
 
+.eraser-toggle {
+  display: inline-flex;
+  min-height: 40px;
+  align-items: center;
+  gap: 8px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.eraser-toggle:has(input:checked) {
+  border-color: var(--ink);
+  background: var(--mint);
+}
+
+.eraser-toggle input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ink);
+}
+
 .drawing-options {
   display: grid;
   width: min(100%, 512px);

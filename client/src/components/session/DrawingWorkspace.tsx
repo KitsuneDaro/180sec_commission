@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
+import * as THREE from 'three'
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@shared/protocol'
 import type { MatchMessage } from '../../types/app'
 import { formatDuration } from '../../utils/format'
@@ -55,12 +56,16 @@ export function DrawingWorkspace({
   const lastPointRef = useRef<CanvasPoint | null>(null)
   const toolRef = useRef<DrawingTool>('pen')
   const eraserEnabledRef = useRef(false)
+  const gpuRendererRef = useRef<THREE.WebGLRenderer | null>(null)
+  const gpuSceneRef = useRef<THREE.Scene | null>(null)
+  const gpuCameraRef = useRef<THREE.OrthographicCamera | null>(null)
+  const gpuTextureRef = useRef<THREE.CanvasTexture | null>(null)
   const [tool, setTool] = useState<DrawingTool>('pen')
   const [eraserEnabled, setEraserEnabled] = useState(false)
   const [activeLayer, setActiveLayer] = useState(0)
   const [layers, setLayers] = useState<LayerState[]>(INITIAL_LAYERS)
   const [penSize, setPenSize] = useState(64)
-  const [eraserSize, setEraserSize] = useState(128)
+  const [eraserSize, setEraserSize] = useState(256)
   const [tone, setTone] = useState(8)
   const [pendingDeliveryVersion, setPendingDeliveryVersion] = useState<number | null>(null)
   const isSending = pendingDeliveryVersion === deliveryErrorVersion
@@ -72,6 +77,31 @@ export function DrawingWorkspace({
       layer.height = CANVAS_HEIGHT
       return layer
     })
+    try {
+      const rendererCanvas = document.createElement('canvas')
+      const renderer = new THREE.WebGLRenderer({
+        canvas: rendererCanvas,
+        alpha: false,
+        antialias: false,
+      })
+      renderer.setSize(CANVAS_WIDTH, CANVAS_HEIGHT, false)
+      const scene = new THREE.Scene()
+      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
+      const texture = new THREE.CanvasTexture(document.createElement('canvas'))
+      texture.flipY = false
+      texture.minFilter = THREE.LinearFilter
+      texture.magFilter = THREE.LinearFilter
+      texture.colorSpace = THREE.SRGBColorSpace
+      const material = new THREE.MeshBasicMaterial({ map: texture })
+      const geometry = new THREE.PlaneGeometry(2, 2)
+      scene.add(new THREE.Mesh(geometry, material))
+      gpuRendererRef.current = renderer
+      gpuSceneRef.current = scene
+      gpuCameraRef.current = camera
+      gpuTextureRef.current = texture
+    } catch {
+      gpuRendererRef.current = null
+    }
     redrawCanvas()
   }, [])
 
@@ -148,7 +178,25 @@ export function DrawingWorkspace({
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
     if (!canvas || !context) return
-    paintComposited(context, true)
+    const compositeCanvas = document.createElement('canvas')
+    compositeCanvas.width = CANVAS_WIDTH
+    compositeCanvas.height = CANVAS_HEIGHT
+    const compositeContext = compositeCanvas.getContext('2d')
+    if (!compositeContext) return
+    paintComposited(compositeContext, true)
+
+    const renderer = gpuRendererRef.current
+    const scene = gpuSceneRef.current
+    const camera = gpuCameraRef.current
+    const texture = gpuTextureRef.current
+    if (renderer && scene && camera && texture) {
+      texture.image = compositeCanvas
+      texture.needsUpdate = true
+      renderer.render(scene, camera)
+      context.drawImage(renderer.domElement, 0, 0)
+      return
+    }
+    context.drawImage(compositeCanvas, 0, 0)
   }
 
   const drawTo = (
@@ -161,6 +209,19 @@ export function DrawingWorkspace({
     context.lineTo(point.x, point.y)
     context.lineWidth = Math.max(1, baseSize * (0.5 + pressure))
     context.stroke()
+  }
+
+  const drawStrokePoint = (
+    context: CanvasRenderingContext2D,
+    point: CanvasPoint,
+    event: PointerEvent<HTMLCanvasElement>,
+  ) => {
+    const pressure = event.pressure > 0 ? event.pressure : 0.5
+    const baseSize = eraserEnabledRef.current ? eraserSize : penSize
+    const radius = Math.max(0.5, (baseSize * (0.5 + pressure)) / 2)
+    context.beginPath()
+    context.arc(point.x, point.y, radius, 0, Math.PI * 2)
+    context.fill()
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -204,33 +265,18 @@ export function DrawingWorkspace({
     context.lineCap = 'round'
     context.lineJoin = 'round'
     if (eraserEnabledRef.current) {
-      context.clearRect(
-        point.x - eraserSize / 2,
-        point.y - eraserSize / 2,
-        eraserSize,
-        eraserSize,
-      )
-      const displayContext = canvasRef.current?.getContext('2d')
-      displayContext?.clearRect(
-        point.x - eraserSize / 2,
-        point.y - eraserSize / 2,
-        eraserSize,
-        eraserSize,
-      )
-      if (displayContext) {
-        displayContext.fillStyle = '#fff'
-        displayContext.fillRect(
-          point.x - eraserSize / 2,
-          point.y - eraserSize / 2,
-          eraserSize,
-          eraserSize,
-        )
-      }
+      context.globalCompositeOperation = 'destination-out'
+      context.beginPath()
+      context.arc(point.x, point.y, eraserSize / 2, 0, Math.PI * 2)
+      context.fill()
+      context.globalCompositeOperation = 'source-over'
       redrawCanvas()
     } else {
       context.globalCompositeOperation = 'source-over'
       context.strokeStyle = `rgb(${toneToGray(tone)}, ${toneToGray(tone)}, ${toneToGray(tone)})`
-      drawTo(context, point, event)
+      context.fillStyle = context.strokeStyle
+      drawStrokePoint(context, point, event)
+      redrawCanvas()
     }
   }
 
@@ -244,22 +290,19 @@ export function DrawingWorkspace({
     if (eraserEnabledRef.current) {
       const previous = lastPointRef.current
       if (previous) {
-        const left = Math.min(previous.x, point.x) - eraserSize / 2
-        const top = Math.min(previous.y, point.y) - eraserSize / 2
-        const width = Math.abs(point.x - previous.x) + eraserSize
-        const height = Math.abs(point.y - previous.y) + eraserSize
-        context.clearRect(left, top, width, height)
-        const displayContext = canvasRef.current?.getContext('2d')
-        displayContext?.clearRect(left, top, width, height)
-        if (displayContext) {
-          displayContext.fillStyle = '#fff'
-          displayContext.fillRect(left, top, width, height)
-        }
-        redrawCanvas()
+        context.globalCompositeOperation = 'destination-out'
+        context.beginPath()
+        context.moveTo(previous.x, previous.y)
+        context.lineTo(point.x, point.y)
+        context.lineWidth = eraserSize
+        context.stroke()
+        context.globalCompositeOperation = 'source-over'
       }
       lastPointRef.current = point
+      redrawCanvas()
     } else {
       drawTo(context, point, event)
+      redrawCanvas()
     }
   }
 
@@ -356,7 +399,15 @@ export function DrawingWorkspace({
     const context = canvas?.getContext('2d')
     if (!canvas || !context || isSending || remainingMs <= 0) return
     try {
-      const pixels = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+      const deliveryCanvas = document.createElement('canvas')
+      deliveryCanvas.width = CANVAS_WIDTH
+      deliveryCanvas.height = CANVAS_HEIGHT
+      const deliveryContext = deliveryCanvas.getContext('2d')
+      if (!deliveryContext) {
+        throw new Error('Delivery canvas is unavailable')
+      }
+      paintComposited(deliveryContext, false)
+      const pixels = deliveryContext.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
       const frame = encodeImageFrame(pixelsToOneBitImage(pixels.data))
       if (onDeliver(frame)) setPendingDeliveryVersion(deliveryErrorVersion)
     } catch {
@@ -402,25 +453,23 @@ export function DrawingWorkspace({
             {label}
           </button>
         ))}
-        <button
-          className="secondary-button"
-          type="button"
-          aria-pressed={eraserEnabled}
-          disabled={isSending}
-          onClick={() => {
-            setEraserEnabled((enabled) => {
-              const next = !enabled
+        <label className="eraser-toggle">
+          <input
+            type="checkbox"
+            checked={eraserEnabled}
+            disabled={isSending}
+            onChange={(event) => {
+              const next = event.target.checked
               eraserEnabledRef.current = next
+              setEraserEnabled(next)
               if (next) {
                 toolRef.current = 'pen'
                 setTool('pen')
               }
-              return next
-            })
-          }}
-        >
-          消しゴム
-        </button>
+            }}
+          />
+          <span>消しゴム</span>
+        </label>
         <button className="secondary-button" type="button" disabled={isSending} onClick={clearActiveCanvas}>
           全消去
         </button>
@@ -430,7 +479,7 @@ export function DrawingWorkspace({
         <label>
           {eraserEnabled ? '消しゴムサイズ' : 'ペンサイズ'}
           {eraserEnabled ? (
-            <input type="range" min="1" max="128" value={eraserSize} onChange={(event) => setEraserSize(Number(event.target.value))} />
+            <input type="range" min="1" max="256" value={eraserSize} onChange={(event) => setEraserSize(Number(event.target.value))} />
           ) : (
             <input type="range" min="1" max="64" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} />
           )}

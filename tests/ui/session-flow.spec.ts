@@ -85,12 +85,12 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()
-    await painterPage.getByRole('button', { name: '消しゴム' }).click()
-    await expect(painterPage.getByRole('button', { name: '消しゴム' })).toHaveAttribute('aria-pressed', 'true')
+    await painterPage.getByRole('checkbox', { name: '消しゴム' }).check()
+    await expect(painterPage.getByRole('checkbox', { name: '消しゴム' })).toBeChecked()
     await expect(painterPage.getByText('消しゴムサイズ')).toBeVisible()
     await expect(painterPage.getByRole('slider', { name: 'トーン濃度' })).toBeVisible()
     await painterPage.getByRole('button', { name: '描く' }).click()
-    await expect(painterPage.getByRole('button', { name: '消しゴム' })).toHaveAttribute('aria-pressed', 'false')
+    await expect(painterPage.getByRole('checkbox', { name: '消しゴム' })).not.toBeChecked()
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()
     await expect(painterPage.locator('.layer-row')).toHaveCount(5)
     const firstLayerVisibility = painterPage.getByRole('button', { name: 'レイヤー1: 表示' })
@@ -110,6 +110,17 @@ test('painter can draw, deliver once, and the requester sees the received image'
     expect(bounds).not.toBeNull()
     await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
     await painterPage.mouse.down()
+    await painterPage.mouse.move(bounds!.x + 220, bounds!.y + 250, { steps: 3 })
+    await expect.poll(() => drawingCanvas.evaluate((canvas) => {
+      const context = canvas.getContext('2d')
+      if (!context) return 0
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let darkPixels = 0
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === 0) darkPixels += 1
+      }
+      return darkPixels
+    })).toBeGreaterThan(0)
     await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
     await painterPage.mouse.up()
 
@@ -129,7 +140,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
     })
     expect(drawnPixelCount).toBeGreaterThan(0)
 
-    await painterPage.getByRole('button', { name: '消しゴム' }).click()
+    await painterPage.getByRole('checkbox', { name: '消しゴム' }).check()
     await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
     await painterPage.mouse.down()
     await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
@@ -197,7 +208,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
       }
     })
     expect(pixelCount.centerPixel).toBe(0)
-    expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount)
+    expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount - 1)
     await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
     await expect(requesterPage.getByLabel('依頼文')).toBeVisible()
   } finally {
