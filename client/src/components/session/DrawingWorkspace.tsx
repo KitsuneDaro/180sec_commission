@@ -65,8 +65,8 @@ export function DrawingWorkspace({
   const [eraserEnabled, setEraserEnabled] = useState(false)
   const [activeLayer, setActiveLayer] = useState(0)
   const [layers, setLayers] = useState<LayerState[]>(INITIAL_LAYERS)
-  const [penSize, setPenSize] = useState(64)
-  const [eraserSize, setEraserSize] = useState(256)
+  const [penSize, setPenSize] = useState(5)
+  const [eraserSize, setEraserSize] = useState(5)
   const [tone, setTone] = useState(8)
   const [pendingDeliveryVersion, setPendingDeliveryVersion] = useState<number | null>(null)
   const isSending = pendingDeliveryVersion === deliveryErrorVersion

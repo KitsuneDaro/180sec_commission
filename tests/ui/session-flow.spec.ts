@@ -1,5 +1,34 @@
 import { expect, test } from '@playwright/test'
 
+test('all pages disable page scrolling and show footer credits', async ({ page }) => {
+  await page.goto('/')
+
+  await expect(page.getByRole('link', { name: 'しらすめし' })).toHaveAttribute(
+    'href',
+    'https://x.com/uravide0',
+  )
+  await expect(page.getByRole('link', { name: 'Soybeanman' })).toHaveAttribute(
+    'href',
+    'https://x.com/Soybeanman504',
+  )
+
+  const layout = await page.evaluate(() => ({
+    bodyOverflow: getComputedStyle(document.body).overflow,
+    rootOverflow: getComputedStyle(document.documentElement).overflow,
+    horizontalOverflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    verticalOverflow: document.documentElement.scrollHeight > document.documentElement.clientHeight,
+  }))
+  expect(layout.bodyOverflow).toBe('hidden')
+  expect(layout.rootOverflow).not.toBe('scroll')
+  expect(layout.horizontalOverflow).toBe(false)
+  expect(layout.verticalOverflow).toBe(false)
+
+  const appShellBackground = await page.locator('.app-shell').evaluate((element) =>
+    getComputedStyle(element).backgroundImage,
+  )
+  expect(appShellBackground).not.toContain('linear-gradient')
+})
+
 test('requester validates the prompt and can cancel the queue', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByText('サーバー接続中').first()).toBeVisible()
@@ -108,9 +137,9 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await drawingCanvas.scrollIntoViewIfNeeded()
     const bounds = await drawingCanvas.boundingBox()
     expect(bounds).not.toBeNull()
-    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 180 / 512, bounds!.y + bounds!.height * 250 / 512)
     await painterPage.mouse.down()
-    await painterPage.mouse.move(bounds!.x + 220, bounds!.y + 250, { steps: 3 })
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 220 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 3 })
     await expect.poll(() => drawingCanvas.evaluate((canvas) => {
       const context = canvas.getContext('2d')
       if (!context) return 0
@@ -121,7 +150,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
       }
       return darkPixels
     })).toBeGreaterThan(0)
-    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 320 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 8 })
     await painterPage.mouse.up()
 
     const drawnPixelCount = await drawingCanvas.evaluate((canvas) => {
@@ -141,9 +170,9 @@ test('painter can draw, deliver once, and the requester sees the received image'
     expect(drawnPixelCount).toBeGreaterThan(0)
 
     await painterPage.getByRole('checkbox', { name: '消しゴム' }).check()
-    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 180 / 512, bounds!.y + bounds!.height * 250 / 512)
     await painterPage.mouse.down()
-    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 320 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 8 })
     await painterPage.mouse.up()
     await expect.poll(() => drawingCanvas.evaluate((canvas) => {
       const context = canvas.getContext('2d')
@@ -161,9 +190,9 @@ test('painter can draw, deliver once, and the requester sees the received image'
     })).toBe(0)
 
     await painterPage.getByRole('button', { name: '描く' }).click()
-    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 180 / 512, bounds!.y + bounds!.height * 250 / 512)
     await painterPage.mouse.down()
-    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 320 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 8 })
     await painterPage.mouse.up()
     await painterPage.getByRole('button', { name: '全消去' }).click()
     await expect.poll(() => drawingCanvas.evaluate((canvas) => {
@@ -181,9 +210,9 @@ test('painter can draw, deliver once, and the requester sees the received image'
       return darkPixels
     })).toBe(0)
 
-    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 180 / 512, bounds!.y + bounds!.height * 250 / 512)
     await painterPage.mouse.down()
-    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 320 / 512, bounds!.y + bounds!.height * 250 / 512, { steps: 8 })
     await painterPage.mouse.up()
 
     await painterPage.getByRole('button', { name: '完成して納品' }).click()
