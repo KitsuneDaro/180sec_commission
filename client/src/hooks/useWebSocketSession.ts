@@ -3,6 +3,12 @@ import type { ClientMessage, RtcSignal, ServerMessage } from '@shared/protocol'
 import type { ConnectionStatus, MatchMessage } from '../types/app'
 import { decodeImageFrame } from '../utils/imageCodec'
 import { isServerMessage } from '../utils/protocol'
+import {
+  DISCONNECTED_GRACE_PERIOD_MS,
+  errorLabel,
+  PEER_CONNECTION_TIMEOUT_MS,
+  toArrayBuffer,
+} from '../utils/sessionTransport'
 
 const webSocketUrl = import.meta.env.VITE_WS_URL ||
   (import.meta.env.DEV ? 'ws://localhost:3000/ws' : '')
@@ -10,29 +16,7 @@ const stunUrls = (import.meta.env.VITE_STUN_URL ?? '')
   .split(',')
   .map((url: string) => url.trim())
   .filter(Boolean)
-const PEER_CONNECTION_TIMEOUT_MS = 10_000
-const DISCONNECTED_GRACE_PERIOD_MS = 3_000
-
-const toArrayBuffer = (bytes: Uint8Array): ArrayBuffer => {
-  const buffer = new ArrayBuffer(bytes.byteLength)
-  new Uint8Array(buffer).set(bytes)
-  return buffer
-}
-
-export const connectionLabel: Record<ConnectionStatus, string> = {
-  connecting: 'サーバーへ接続中',
-  connected: 'サーバー接続中',
-  reconnecting: '再接続しています',
-  unavailable: '接続先が未設定',
-}
-
-const errorLabel: Record<string, string> = {
-  invalid_message: '通信内容を確認できませんでした。再度お試しください。',
-  invalid_request: '依頼文を確認してください。',
-  invalid_state: '待機状態が更新されました。画面を確認してください。',
-  payload_too_large: '送信データが上限を超えています。',
-  server_error: 'サーバーで問題が発生しました。',
-}
+export { connectionLabel } from '../utils/sessionTransport'
 
 export const useWebSocketSession = () => {
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>(

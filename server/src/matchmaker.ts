@@ -4,38 +4,15 @@ import {
   MATCH_INTERVAL_MS,
   type MatchedMessage,
   type RtcSignal,
-  type ServerMessage,
 } from '../../shared/src/protocol.js'
+import type {
+  ActiveMatch,
+  MatchPeer,
+  MatchmakerOptions,
+  PendingRequester,
+} from './matchmaker-types.js'
 
-export type MatchPeer = {
-  isOpen: () => boolean
-  send: (message: ServerMessage) => void
-  sendBinary: (frame: Uint8Array, callback: (error?: Error) => void) => void
-}
-
-type PendingRequester = {
-  peer: MatchPeer
-  text: string
-}
-
-type ActiveMatch = {
-  matchId: string
-  requester: MatchPeer
-  painter: MatchPeer
-  timeout: ReturnType<typeof setTimeout>
-  deliveryPending: boolean
-  relayFallback: boolean
-  p2pDeliveryStarted: boolean
-}
-
-type MatchmakerOptions = {
-  now?: () => number
-  batchIntervalMs?: number
-  matchDurationMs?: number
-  random?: () => number
-  createMatchId?: () => string
-  logger?: (event: string) => void
-}
+export type { MatchPeer } from './matchmaker-types.js'
 
 export const getTimeToNextBatch = (
   serverTime: number,

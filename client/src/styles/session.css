@@ -1,0 +1,248 @@
+﻿.session-screen {
+  max-width: 720px;
+}
+
+.session-heading {
+  margin-bottom: 28px;
+}
+
+.session-heading .eyebrow {
+  margin-bottom: 14px;
+}
+
+.session-heading h1 {
+  font-size: 46px;
+}
+
+.session-status {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 15px;
+  border-block: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.session-status-label {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.batch-countdown {
+  margin-left: auto;
+}
+
+.batch-countdown strong {
+  margin-left: 5px;
+  color: var(--coral-dark);
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+.session-notice {
+  margin: 15px 0 0;
+  padding: 10px 12px;
+  border-left: 3px solid var(--coral);
+  background: var(--rose);
+  color: var(--ink);
+  font-size: 12px;
+}
+
+.request-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 24px;
+}
+
+.request-form label {
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.request-form textarea {
+  width: 100%;
+  min-height: 128px;
+  box-sizing: border-box;
+  padding: 14px 15px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  outline: none;
+  background: rgba(255, 255, 255, 0.55);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  resize: vertical;
+}
+
+.request-form textarea::placeholder {
+  color: #92958b;
+}
+
+.request-form textarea:focus-visible {
+  border-color: var(--green);
+  outline: 2px solid rgba(104, 132, 107, 0.28);
+  outline-offset: 1px;
+}
+
+.request-meta {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.request-meta span:last-child {
+  font-family: var(--mono);
+}
+
+.request-meta.is-over-limit {
+  color: var(--coral-dark);
+  font-weight: 700;
+}
+
+.request-form .continue-button,
+.painter-ready .continue-button {
+  margin-top: 10px;
+}
+
+.waiting-panel,
+.match-panel {
+  position: relative;
+  margin-top: 24px;
+  padding: 26px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.42);
+  animation: arrive 260ms ease-out both;
+}
+
+.waiting-panel {
+  display: grid;
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 18px;
+}
+
+.waiting-mark {
+  display: grid;
+  width: 48px;
+  aspect-ratio: 1;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--mint);
+  color: var(--green);
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+.waiting-kicker {
+  margin: 0 0 5px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.08em;
+}
+
+.waiting-panel h2 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.waiting-panel p:last-child {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.secondary-button {
+  min-height: 40px;
+  padding: 0 13px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.secondary-button:hover {
+  border-color: var(--ink);
+}
+
+.painter-ready {
+  position: relative;
+  min-height: 190px;
+  margin-top: 24px;
+  padding: 32px 0;
+  border-top: 1px solid var(--line);
+}
+
+.painter-ready > p {
+  position: relative;
+  max-width: 420px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.painter-ready .ready-mark {
+  top: 16px;
+}
+
+.continue-button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.match-panel {
+  padding: 0;
+  background: var(--rose);
+}
+
+.match-panel.painter-match {
+  background: var(--mint);
+}
+
+.match-panel-topline,
+.match-timer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 18px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.match-panel-topline {
+  border-bottom: 1px solid rgba(41, 46, 39, 0.12);
+}
+
+.match-id {
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.match-prompt {
+  min-height: 86px;
+  margin: 0;
+  padding: 24px 20px;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 22px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.requester-prompt {
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 14px;
+}
+

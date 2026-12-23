@@ -1,4 +1,4 @@
-import { connectionLabel } from '../../hooks/useWebSocketSession'
+import { connectionLabel } from '../../utils/sessionTransport'
 import type { ConnectionStatus } from '../../types/app'
 
 type AppHeaderProps = {

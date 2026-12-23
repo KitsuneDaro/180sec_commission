@@ -1,39 +1,20 @@
-import { createServer, type Server } from 'node:http'
-import type { Duplex } from 'node:stream'
-import {
-  HEARTBEAT_INTERVAL_MS,
-  IMAGE_ENCODING,
-  IMAGE_HEADER_BYTES,
-  IMAGE_PROTOCOL_VERSION,
-  MAX_IMAGE_FRAME_BYTES,
-  RAW_IMAGE_BYTES,
-  REQUEST_TEXT_MAX_LENGTH,
-  type ClientMessage,
-  type RtcSignal,
-  type ServerErrorCode,
-  type ServerMessage,
-} from '../../shared/src/protocol.js'
-import { WebSocket, WebSocketServer, type RawData } from 'ws'
+import { createServer } from 'node:http'
+import { HEARTBEAT_INTERVAL_MS, MAX_IMAGE_FRAME_BYTES, type ServerMessage } from '../../shared/src/protocol.js'
+import { WebSocket, WebSocketServer } from 'ws'
 import { Matchmaker, type MatchPeer } from './matchmaker.js'
-
-type LogLevel = 'info' | 'warn' | 'error'
-type ServerLogger = (level: LogLevel, event: string) => void
-
-type ApplicationServerOptions = {
-  allowedOrigins?: readonly string[]
-  heartbeatIntervalMs?: number
-  batchIntervalMs?: number
-  matchDurationMs?: number
-  now?: () => number
-  logger?: ServerLogger
-}
-
-type ApplicationServer = {
-  httpServer: Server
-  close: () => Promise<void>
-}
-
-type AliveWebSocket = WebSocket & { isAlive: boolean }
+import {
+  decodeText,
+  isValidImageFrame,
+  toBuffer,
+  validateClientMessage,
+} from './message-validation.js'
+import type {
+  AliveWebSocket,
+  ApplicationServer,
+  ApplicationServerOptions,
+  ServerLogger,
+} from './server-types.js'
+import { rejectUpgrade } from './server-types.js'
 
 const DEVELOPMENT_ORIGINS = [
   'http://localhost:5173',
@@ -51,184 +32,11 @@ const getConfiguredOrigins = (): string[] => {
     ?.split(',')
     .map((origin) => origin.trim())
     .filter(Boolean)
-
-  if (configuredOrigins?.length) {
-    return configuredOrigins
-  }
-
+  if (configuredOrigins?.length) return configuredOrigins
   if (process.env.NODE_ENV === 'production') {
     throw new Error('ALLOWED_ORIGINS must be configured in production')
   }
-
   return DEVELOPMENT_ORIGINS
-}
-
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-const hasExactKeys = (value: Record<string, unknown>, expectedKeys: string[]) =>
-  Object.keys(value).length === expectedKeys.length &&
-  expectedKeys.every((key) => Object.hasOwn(value, key))
-
-const isValidMatchId = (value: unknown): value is string =>
-  typeof value === 'string' && value.length > 0 && value.length <= 128
-
-const isRtcSignal = (value: unknown): value is RtcSignal => {
-  if (!isRecord(value) || typeof value.type !== 'string') {
-    return false
-  }
-
-  if (value.type === 'offer' || value.type === 'answer') {
-    return hasExactKeys(value, ['type', 'sdp']) &&
-      typeof value.sdp === 'string' &&
-      value.sdp.length > 0 &&
-      value.sdp.length <= 24_000
-  }
-
-  if (value.type !== 'ice_candidate') {
-    return false
-  }
-
-  const keys = Object.hasOwn(value, 'usernameFragment')
-    ? ['type', 'candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment']
-    : ['type', 'candidate', 'sdpMid', 'sdpMLineIndex']
-  return hasExactKeys(value, keys) &&
-    typeof value.candidate === 'string' &&
-    value.candidate.length > 0 &&
-    value.candidate.length <= 2_048 &&
-    ((typeof value.sdpMid === 'string' && value.sdpMid.length <= 256) ||
-      value.sdpMid === null) &&
-    (value.sdpMLineIndex === null ||
-      (typeof value.sdpMLineIndex === 'number' &&
-        Number.isSafeInteger(value.sdpMLineIndex) &&
-        value.sdpMLineIndex >= 0)) &&
-    (!Object.hasOwn(value, 'usernameFragment') ||
-      (typeof value.usernameFragment === 'string' && value.usernameFragment.length <= 256) ||
-      value.usernameFragment === null)
-}
-
-const decodeText = (data: RawData): string => {
-  if (Buffer.isBuffer(data)) {
-    return data.toString('utf8')
-  }
-
-  if (data instanceof ArrayBuffer) {
-    return Buffer.from(data).toString('utf8')
-  }
-
-  return Buffer.concat(data).toString('utf8')
-}
-
-const toBuffer = (data: RawData): Buffer => {
-  if (Buffer.isBuffer(data)) {
-    return data
-  }
-  if (data instanceof ArrayBuffer) {
-    return Buffer.from(data)
-  }
-  return Buffer.concat(data)
-}
-
-const isValidImageFrame = (frame: Uint8Array): boolean => {
-  if (
-    frame.length < IMAGE_HEADER_BYTES ||
-    frame.length > MAX_IMAGE_FRAME_BYTES ||
-    frame[0] !== IMAGE_PROTOCOL_VERSION
-  ) {
-    return false
-  }
-
-  const encoding = frame[1]
-  const payload = frame.subarray(IMAGE_HEADER_BYTES)
-  if (encoding === IMAGE_ENCODING.raw) {
-    return payload.length === RAW_IMAGE_BYTES
-  }
-  if (encoding !== IMAGE_ENCODING.rle || payload.length === 0 || payload.length % 2 !== 0) {
-    return false
-  }
-
-  let decodedLength = 0
-  for (let index = 0; index < payload.length; index += 2) {
-    const runLength = payload[index]
-    if (runLength === undefined || runLength === 0) {
-      return false
-    }
-    decodedLength += runLength
-  }
-  return decodedLength === RAW_IMAGE_BYTES
-}
-
-const validateClientMessage = (
-  value: unknown,
-): { message: ClientMessage } | { error: ServerErrorCode } => {
-  if (!isRecord(value) || typeof value.type !== 'string') {
-    return { error: 'invalid_message' }
-  }
-
-  switch (value.type) {
-    case 'join_requester': {
-      if (!hasExactKeys(value, ['type', 'text']) || typeof value.text !== 'string') {
-        return { error: 'invalid_message' }
-      }
-
-      if (
-        value.text.trim().length === 0 ||
-        Array.from(value.text).length > REQUEST_TEXT_MAX_LENGTH
-      ) {
-        return { error: 'invalid_request' }
-      }
-
-      return { message: { type: 'join_requester', text: value.text } }
-    }
-    case 'join_painter':
-    case 'leave_queue':
-    case 'ping':
-      if (!hasExactKeys(value, ['type'])) {
-        return { error: 'invalid_message' }
-      }
-
-      return { message: { type: value.type } }
-    case 'rtc_signal':
-      if (
-        !hasExactKeys(value, ['type', 'matchId', 'signal']) ||
-        !isValidMatchId(value.matchId) ||
-        !isRtcSignal(value.signal)
-      ) {
-        return { error: 'invalid_message' }
-      }
-      return {
-        message: {
-          type: 'rtc_signal',
-          matchId: value.matchId,
-          signal: value.signal,
-        },
-      }
-    case 'request_relay':
-    case 'begin_p2p_delivery':
-    case 'cancel_p2p_delivery':
-    case 'p2p_delivery_received':
-      if (!hasExactKeys(value, ['type', 'matchId']) || !isValidMatchId(value.matchId)) {
-        return { error: 'invalid_message' }
-      }
-      return {
-        message: {
-          type: value.type,
-          matchId: value.matchId,
-        },
-      }
-    default:
-      return { error: 'invalid_message' }
-  }
-}
-
-const rejectUpgrade = (socket: Duplex, statusCode: 400 | 403 | 404) => {
-  const statusText = {
-    400: 'Bad Request',
-    403: 'Forbidden',
-    404: 'Not Found',
-  }[statusCode]
-
-  socket.end(`HTTP/1.1 ${statusCode} ${statusText}\r\nConnection: close\r\n\r\n`)
 }
 
 export const createApplicationServer = (
@@ -244,14 +52,12 @@ export const createApplicationServer = (
     matchDurationMs: options.matchDurationMs,
     logger: (event) => logger('info', event),
   })
-
   if (heartbeatIntervalMs <= 0) {
     throw new Error('heartbeatIntervalMs must be greater than zero')
   }
 
   const httpServer = createServer((request, response) => {
     const requestPath = new URL(request.url ?? '/', 'http://localhost').pathname
-
     if (request.method === 'GET' && requestPath === '/health') {
       response.writeHead(200, {
         'cache-control': 'no-store',
@@ -260,7 +66,6 @@ export const createApplicationServer = (
       response.end(JSON.stringify({ status: 'ok' }))
       return
     }
-
     response.writeHead(404, { 'content-type': 'application/json; charset=utf-8' })
     response.end(JSON.stringify({ error: 'not_found' }))
   })
@@ -273,26 +78,21 @@ export const createApplicationServer = (
   const sendMessage = (socket: WebSocket, message: ServerMessage) => {
     if (socket.readyState === WebSocket.OPEN) {
       socket.send(JSON.stringify(message), (error) => {
-        if (error) {
-          logger('warn', 'websocket_send_failed')
-        }
+        if (error) logger('warn', 'websocket_send_failed')
       })
     }
   }
 
   const sendTickSync = (socket: WebSocket) => {
-    const serverTime = now()
-
     sendMessage(socket, {
       type: 'tick_sync',
-      serverTime,
+      serverTime: now(),
       nextBatchInMs: matchmaker.getNextBatchInMs(),
     })
   }
 
   httpServer.on('upgrade', (request, socket, head) => {
     let requestPath: string
-
     try {
       requestPath = new URL(request.url ?? '/', 'http://localhost').pathname
     } catch {
@@ -300,20 +100,17 @@ export const createApplicationServer = (
       logger('warn', 'invalid_upgrade_url')
       return
     }
-
     if (requestPath !== '/ws') {
       rejectUpgrade(socket, 404)
       logger('warn', 'websocket_path_not_found')
       return
     }
-
     const origin = request.headers.origin
     if (typeof origin !== 'string' || !allowedOrigins.has(origin)) {
       rejectUpgrade(socket, 403)
       logger('warn', 'websocket_origin_rejected')
       return
     }
-
     webSocketServer.handleUpgrade(request, socket, head, (webSocket) => {
       webSocketServer.emit('connection', webSocket, request)
     })
@@ -328,9 +125,7 @@ export const createApplicationServer = (
       sendBinary: (frame, callback) => {
         if (aliveSocket.readyState === WebSocket.OPEN) {
           aliveSocket.send(frame, { binary: true }, (error) => {
-            if (error) {
-              logger('warn', 'websocket_image_relay_failed')
-            }
+            if (error) logger('warn', 'websocket_image_relay_failed')
             callback(error ?? undefined)
           })
           return
@@ -338,11 +133,9 @@ export const createApplicationServer = (
         callback(new Error('WebSocket is not open'))
       },
     }
-
     aliveSocket.on('pong', () => {
       aliveSocket.isAlive = true
     })
-
     aliveSocket.on('message', (data, isBinary) => {
       if (isBinary) {
         const frame = toBuffer(data)
@@ -356,7 +149,6 @@ export const createApplicationServer = (
         }
         return
       }
-
       let payload: unknown
       try {
         payload = JSON.parse(decodeText(data))
@@ -365,91 +157,63 @@ export const createApplicationServer = (
         sendMessage(aliveSocket, { type: 'error', code: 'invalid_message' })
         return
       }
-
       const validation = validateClientMessage(payload)
       if ('error' in validation) {
         logger('warn', validation.error)
         sendMessage(aliveSocket, { type: 'error', code: validation.error })
         return
       }
-
-      switch (validation.message.type) {
+      const message = validation.message
+      switch (message.type) {
         case 'join_requester':
-          if (!matchmaker.joinRequester(peer, validation.message.text)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.joinRequester(peer, message.text)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'join_painter':
-          if (!matchmaker.joinPainter(peer)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.joinPainter(peer)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'leave_queue':
-          if (!matchmaker.leaveQueue(peer)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.leaveQueue(peer)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'ping':
           sendTickSync(aliveSocket)
           break
         case 'rtc_signal':
-          if (!matchmaker.relaySignal(peer, validation.message.matchId, validation.message.signal)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.relaySignal(peer, message.matchId, message.signal)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'request_relay':
-          if (!matchmaker.requestRelay(peer, validation.message.matchId)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.requestRelay(peer, message.matchId)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'begin_p2p_delivery':
-          if (!matchmaker.beginP2PDelivery(peer, validation.message.matchId)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.beginP2PDelivery(peer, message.matchId)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'cancel_p2p_delivery':
-          if (!matchmaker.cancelP2PDelivery(peer, validation.message.matchId)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.cancelP2PDelivery(peer, message.matchId)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
         case 'p2p_delivery_received':
-          if (!matchmaker.confirmP2PDelivery(peer, validation.message.matchId)) {
-            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
-          }
+          if (!matchmaker.confirmP2PDelivery(peer, message.matchId)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
       }
     })
-
     aliveSocket.on('close', () => {
       matchmaker.disconnect(peer)
       logger('info', 'websocket_disconnected')
     })
-
-    aliveSocket.on('error', () => {
-      logger('warn', 'websocket_connection_error')
-    })
-
+    aliveSocket.on('error', () => logger('warn', 'websocket_connection_error'))
     logger('info', 'websocket_connected')
     sendTickSync(aliveSocket)
   })
 
-  webSocketServer.on('error', () => {
-    logger('error', 'websocket_server_error')
-  })
+  webSocketServer.on('error', () => logger('error', 'websocket_server_error'))
 
   const heartbeatTimer = setInterval(() => {
     for (const webSocket of webSocketServer.clients) {
       const aliveSocket = webSocket as AliveWebSocket
-      if (aliveSocket.readyState !== WebSocket.OPEN) {
-        continue
-      }
-
+      if (aliveSocket.readyState !== WebSocket.OPEN) continue
       if (!aliveSocket.isAlive) {
         logger('warn', 'websocket_heartbeat_timeout')
         aliveSocket.terminate()
         continue
       }
-
       aliveSocket.isAlive = false
       aliveSocket.ping()
     }
@@ -459,26 +223,17 @@ export const createApplicationServer = (
   const close = async () => {
     clearInterval(heartbeatTimer)
     matchmaker.close()
-    for (const webSocket of webSocketServer.clients) {
-      webSocket.terminate()
-    }
-
+    for (const webSocket of webSocketServer.clients) webSocket.terminate()
     await new Promise<void>((resolve, reject) => {
       if (!httpServer.listening) {
         resolve()
         return
       }
-
       httpServer.close((error) => {
-        if (error) {
-          reject(error)
-          return
-        }
-
-        resolve()
+        if (error) reject(error)
+        else resolve()
       })
     })
   }
-
   return { httpServer, close }
 }

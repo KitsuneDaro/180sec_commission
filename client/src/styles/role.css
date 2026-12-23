@@ -1,0 +1,200 @@
+﻿.role-screen {
+  width: min(100%, 760px);
+  animation: arrive 420ms ease-out both;
+}
+
+.intro-copy {
+  margin-bottom: 38px;
+}
+
+.eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 18px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.eyebrow-dot {
+  width: 7px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--green);
+}
+
+.role-screen h1 {
+  margin: 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: clamp(38px, 5.2vw, 62px);
+  font-weight: 500;
+  line-height: 1.28;
+  letter-spacing: 0;
+}
+
+.intro-description {
+  margin: 17px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+
+.role-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.role-option {
+  position: relative;
+  display: flex;
+  min-height: 174px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-end;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 160ms ease, transform 160ms ease, background-color 160ms ease;
+}
+
+.requester-option {
+  background: var(--rose);
+}
+
+.painter-option {
+  background: var(--mint);
+}
+
+.role-option:hover {
+  transform: translateY(-2px);
+  border-color: var(--ink);
+}
+
+.role-option.is-selected {
+  border: 2px solid var(--ink);
+  padding: 23px;
+}
+
+.role-number {
+  position: absolute;
+  top: 19px;
+  left: 24px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 11px;
+}
+
+.role-title {
+  font-family: var(--display);
+  font-size: 25px;
+  line-height: 1.4;
+}
+
+.role-description {
+  margin-top: 5px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.role-arrow {
+  position: absolute;
+  top: 17px;
+  right: 22px;
+  color: var(--muted);
+  font-size: 19px;
+}
+
+.continue-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 22px;
+}
+
+.continue-button,
+.back-button {
+  min-height: 48px;
+  border: 0;
+  border-radius: 3px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.continue-button {
+  display: inline-flex;
+  min-width: 190px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 18px;
+  background: var(--ink);
+  color: white;
+  transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+.continue-button:not(:disabled):hover {
+  background: var(--coral-dark);
+}
+
+.continue-button:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
+}
+
+.round-note {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.round-note span {
+  color: var(--coral-dark);
+  font-family: var(--mono);
+  font-weight: 700;
+}
+
+.role-ready {
+  position: relative;
+  min-height: 320px;
+  padding-block: 42px;
+}
+
+.ready-mark {
+  position: absolute;
+  top: 20px;
+  right: 0;
+  color: rgba(41, 46, 39, 0.1);
+  font-family: var(--display);
+  font-size: clamp(76px, 12vw, 142px);
+  line-height: 1;
+  pointer-events: none;
+}
+
+.ready-mark span {
+  display: block;
+  color: var(--muted);
+  font-family: var(--sans);
+  font-size: 12px;
+  text-align: right;
+  letter-spacing: 0.14em;
+}
+
+.back-button {
+  position: relative;
+  margin-top: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--ink);
+}
+
+.back-button:hover {
+  border-color: var(--ink);
+}
+

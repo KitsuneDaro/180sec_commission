@@ -1,0 +1,156 @@
+﻿.footer-bar {
+  min-height: 52px;
+  border-top: 1px solid var(--line);
+  font-family: var(--mono);
+  font-size: 9px;
+}
+
+.continue-button:focus-visible,
+.back-button:focus-visible,
+.role-option:focus-visible,
+.wordmark:focus-visible,
+.secondary-button:focus-visible,
+.drawing-canvas:focus-visible {
+  outline: 3px solid var(--coral-dark);
+  outline-offset: 3px;
+}
+
+@keyframes arrive {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (max-width: 560px) {
+  .topbar {
+    flex-wrap: wrap;
+    gap: 5px 14px;
+    padding-block: 12px;
+  }
+
+  .topbar-status {
+    order: 3;
+    width: 100%;
+  }
+
+  .topbar {
+    min-height: 66px;
+  }
+
+  .topbar-note {
+    max-width: 110px;
+    text-align: right;
+  }
+
+  .main-content {
+    padding: 8px 12px;
+  }
+
+  .footer-bar {
+    min-height: 52px;
+    flex-wrap: wrap;
+    gap: 4px;
+  }
+
+  .footer-credits {
+    flex-wrap: wrap;
+    justify-content: flex-end;
+    gap: 6px 10px;
+  }
+
+  .intro-copy {
+    margin-bottom: 28px;
+  }
+
+  .role-picker {
+    grid-template-columns: 1fr;
+  }
+
+  .role-option {
+    min-height: 146px;
+  }
+
+  .continue-row {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .continue-button {
+    width: 100%;
+  }
+
+  .role-ready {
+    min-height: 280px;
+  }
+
+  .session-heading h1 {
+    font-size: 36px;
+  }
+
+  .session-status {
+    flex-wrap: wrap;
+    padding-block: 9px;
+  }
+
+  .batch-countdown {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .waiting-panel {
+    grid-template-columns: 42px minmax(0, 1fr);
+    gap: 12px;
+    padding: 18px;
+  }
+
+  .waiting-mark {
+    width: 40px;
+  }
+
+  .secondary-button {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .match-prompt {
+    font-size: 19px;
+  }
+
+  .drawing-heading {
+    flex-direction: column;
+  }
+
+  .drawing-timer {
+    justify-items: start;
+  }
+
+  .drawing-options {
+    grid-template-columns: 1fr;
+  }
+
+  .drawing-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .layer-panel {
+    width: min(100%, 512px);
+  }
+
+  .received-drawing {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px;
+  }
+
+  .footer-bar {
+    padding-inline: 20px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,9 +1,17 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react'
-import * as THREE from 'three'
 import { CANVAS_HEIGHT, CANVAS_WIDTH } from '@shared/protocol'
 import type { MatchMessage } from '../../types/app'
 import { formatDuration } from '../../utils/format'
 import { encodeImageFrame, pixelsToOneBitImage } from '../../utils/imageCodec'
+import { grayToTone, toneToGray } from '../../utils/drawingTone'
+import {
+  createGpuDrawingRenderer,
+  renderGpuComposite,
+  type GpuDrawingRenderer,
+} from '../../utils/gpuDrawingRenderer'
+import { DrawingControls } from './DrawingControls'
+import { LayerPanel } from './LayerPanel'
+import type { CanvasPoint, DrawingTool, LayerState, LayerVisibility } from './drawingTypes'
 
 type DrawingWorkspaceProps = {
   match: Extract<MatchMessage, { role: 'painter' }>
@@ -13,10 +21,6 @@ type DrawingWorkspaceProps = {
   onError: (message: string) => void
 }
 
-type DrawingTool = 'pen' | 'eyedropper' | 'bucket'
-type LayerVisibility = 'visible' | 'draft' | 'hidden'
-type LayerState = { name: string; visibility: LayerVisibility }
-type CanvasPoint = { x: number; y: number }
 
 const INITIAL_LAYERS: LayerState[] = [
   { name: 'レイヤー1', visibility: 'visible' },
@@ -25,23 +29,6 @@ const INITIAL_LAYERS: LayerState[] = [
   { name: 'レイヤー4', visibility: 'visible' },
   { name: 'レイヤー5', visibility: 'visible' },
 ]
-
-const toneToGray = (tone: number) => 255 - Math.round((255 * tone) / 8)
-
-const grayToTone = (gray: number) => {
-  if (gray <= 0) return 8
-  if (gray >= 255) return 0
-  let closest = 1
-  let closestDistance = Number.POSITIVE_INFINITY
-  for (let tone = 1; tone <= 7; tone += 1) {
-    const distance = Math.abs(toneToGray(tone) - gray)
-    if (distance < closestDistance) {
-      closestDistance = distance
-      closest = tone
-    }
-  }
-  return closest
-}
 
 export function DrawingWorkspace({
   match,
@@ -57,10 +44,7 @@ export function DrawingWorkspace({
   const lastPressureRef = useRef(0.5)
   const toolRef = useRef<DrawingTool>('pen')
   const eraserEnabledRef = useRef(false)
-  const gpuRendererRef = useRef<THREE.WebGLRenderer | null>(null)
-  const gpuSceneRef = useRef<THREE.Scene | null>(null)
-  const gpuCameraRef = useRef<THREE.OrthographicCamera | null>(null)
-  const gpuTextureRef = useRef<THREE.CanvasTexture | null>(null)
+  const gpuRendererRef = useRef<GpuDrawingRenderer | null>(null)
   const [tool, setTool] = useState<DrawingTool>('pen')
   const [eraserEnabled, setEraserEnabled] = useState(false)
   const [activeLayer, setActiveLayer] = useState(0)
@@ -78,31 +62,7 @@ export function DrawingWorkspace({
       layer.height = CANVAS_HEIGHT
       return layer
     })
-    try {
-      const rendererCanvas = document.createElement('canvas')
-      const renderer = new THREE.WebGLRenderer({
-        canvas: rendererCanvas,
-        alpha: false,
-        antialias: false,
-      })
-      renderer.setSize(CANVAS_WIDTH, CANVAS_HEIGHT, false)
-      const scene = new THREE.Scene()
-      const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
-      const texture = new THREE.CanvasTexture(document.createElement('canvas'))
-      texture.flipY = true
-      texture.minFilter = THREE.NearestFilter
-      texture.magFilter = THREE.NearestFilter
-      texture.colorSpace = THREE.SRGBColorSpace
-      const material = new THREE.MeshBasicMaterial({ map: texture })
-      const geometry = new THREE.PlaneGeometry(2, 2)
-      scene.add(new THREE.Mesh(geometry, material))
-      gpuRendererRef.current = renderer
-      gpuSceneRef.current = scene
-      gpuCameraRef.current = camera
-      gpuTextureRef.current = texture
-    } catch {
-      gpuRendererRef.current = null
-    }
+    gpuRendererRef.current = createGpuDrawingRenderer()
     redrawCanvas()
   }, [])
 
@@ -190,15 +150,9 @@ export function DrawingWorkspace({
     if (!compositeContext) return
     paintComposited(compositeContext, true)
 
-    const renderer = gpuRendererRef.current
-    const scene = gpuSceneRef.current
-    const camera = gpuCameraRef.current
-    const texture = gpuTextureRef.current
-    if (renderer && scene && camera && texture) {
-      texture.image = compositeCanvas
-      texture.needsUpdate = true
-      renderer.render(scene, camera)
-      context.drawImage(renderer.domElement, 0, 0)
+    const gpu = gpuRendererRef.current
+    if (gpu) {
+      context.drawImage(renderGpuComposite(gpu, compositeCanvas), 0, 0)
       return
     }
     context.drawImage(compositeCanvas, 0, 0)
@@ -510,51 +464,29 @@ export function DrawingWorkspace({
         </div>
       </div>
 
-      <div className="drawing-tools" role="group" aria-label="描画ツール">
-        {([
-          ['pen', '描く'],
-          ['eyedropper', 'スポイト'],
-          ['bucket', 'バケツ'],
-        ] as [DrawingTool, string][]).map(([value, label]) => (
-          <button
-            key={value}
-            className="secondary-button"
-            type="button"
-            aria-pressed={tool === value}
-            disabled={isSending || (value === 'bucket' && layers[activeLayer]?.visibility !== 'visible')}
-            onClick={() => {
-              toolRef.current = value
-              setTool(value)
-              if (value === 'pen') {
-                setEraserEnabled(false)
-                eraserEnabledRef.current = false
-              }
-            }}
-          >
-            {label}
-          </button>
-        ))}
-        <label className="eraser-toggle">
-          <input
-            type="checkbox"
-            checked={eraserEnabled}
-            disabled={isSending}
-            onChange={(event) => {
-              const next = event.target.checked
-              eraserEnabledRef.current = next
-              setEraserEnabled(next)
-              if (next) {
-                toolRef.current = 'pen'
-                setTool('pen')
-              }
-            }}
-          />
-          <span>消しゴム</span>
-        </label>
-        <button className="secondary-button" type="button" disabled={isSending} onClick={clearActiveCanvas}>
-          全消去
-        </button>
-      </div>
+      <DrawingControls
+        tool={tool}
+        eraserEnabled={eraserEnabled}
+        isSending={isSending}
+        activeLayerVisibility={layers[activeLayer]?.visibility ?? 'visible'}
+        onToolChange={(value) => {
+          toolRef.current = value
+          setTool(value)
+          if (value === 'pen') {
+            setEraserEnabled(false)
+            eraserEnabledRef.current = false
+          }
+        }}
+        onEraserChange={(enabled) => {
+          eraserEnabledRef.current = enabled
+          setEraserEnabled(enabled)
+          if (enabled) {
+            toolRef.current = 'pen'
+            setTool('pen')
+          }
+        }}
+        onClearActiveLayer={clearActiveCanvas}
+      />
 
       <div className="drawing-options" aria-label="ペンとトーン設定">
         <label>
@@ -585,25 +517,13 @@ export function DrawingWorkspace({
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
         />
-        <div className="layer-panel" role="group" aria-label="レイヤー">
-          {layers.map((layer, index) => (
-            <div className={`layer-row${activeLayer === index ? ' is-active' : ''}`} key={layer.name}>
-              <button type="button" className="layer-name" disabled={isSending} onClick={() => setActiveLayer(index)}>
-                {index + 1}. {layer.name}
-              </button>
-              <button
-                type="button"
-                className={`layer-visibility is-${layer.visibility}`}
-                aria-label={`${layer.name}: ${layer.visibility === 'visible' ? '表示' : layer.visibility === 'draft' ? '下書き表示' : '非表示'}`}
-                title={layer.visibility === 'visible' ? '表示（クリックで下書き表示）' : layer.visibility === 'draft' ? '下書き表示（クリックで非表示）' : '非表示（クリックで表示）'}
-                disabled={isSending}
-                onClick={() => rotateLayerVisibility(index)}
-              >
-                {layer.visibility === 'visible' ? '●' : layer.visibility === 'draft' ? '◐' : '○'}
-              </button>
-            </div>
-          ))}
-        </div>
+        <LayerPanel
+          layers={layers}
+          activeLayer={activeLayer}
+          isSending={isSending}
+          onActiveLayerChange={setActiveLayer}
+          onVisibilityRotate={rotateLayerVisibility}
+        />
       </div>
 
       <button
