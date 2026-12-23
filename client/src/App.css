@@ -2,7 +2,7 @@
   min-height: 100svh;
   display: grid;
   grid-template-rows: auto 1fr auto;
-  overflow: hidden;
+  overflow-x: hidden;
   background:
     linear-gradient(90deg, transparent calc(50% - 0.5px), rgba(39, 43, 36, 0.045) 50%, transparent calc(50% + 0.5px)),
     var(--paper);
@@ -540,6 +540,92 @@
   font-weight: 500;
 }
 
+.drawing-workspace,
+.received-drawing {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  margin-top: 24px;
+}
+
+.drawing-heading {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+
+.drawing-prompt {
+  margin: 4px 0 0;
+  color: var(--ink);
+  font-family: var(--display);
+  font-size: 20px;
+  overflow-wrap: anywhere;
+}
+
+.drawing-timer {
+  display: grid;
+  flex: 0 0 auto;
+  justify-items: end;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.drawing-timer strong {
+  color: var(--ink);
+  font-family: var(--mono);
+  font-size: 24px;
+  font-weight: 500;
+}
+
+.drawing-tools {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.drawing-tools .secondary-button[aria-pressed="true"] {
+  border-color: var(--ink);
+  background: var(--mint);
+}
+
+.drawing-canvas,
+.received-canvas {
+  display: block;
+  width: min(100%, 512px);
+  height: auto;
+  aspect-ratio: 1;
+  box-sizing: border-box;
+  border: 1px solid var(--line);
+  background: white;
+  image-rendering: pixelated;
+}
+
+.drawing-canvas {
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.drawing-deliver-button {
+  width: min(100%, 512px);
+}
+
+.received-drawing {
+  justify-items: start;
+  padding: 18px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.42);
+}
+
+.received-drawing h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 500;
+}
+
 .footer-bar {
   min-height: 52px;
   border-top: 1px solid var(--line);
@@ -550,7 +636,9 @@
 .continue-button:focus-visible,
 .back-button:focus-visible,
 .role-option:focus-visible,
-.wordmark:focus-visible {
+.wordmark:focus-visible,
+.secondary-button:focus-visible,
+.drawing-canvas:focus-visible {
   outline: 3px solid var(--coral-dark);
   outline-offset: 3px;
 }
@@ -641,6 +729,20 @@
 
   .match-prompt {
     font-size: 19px;
+  }
+
+  .drawing-heading {
+    flex-direction: column;
+  }
+
+  .drawing-timer {
+    justify-items: start;
+  }
+
+  .received-drawing {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 14px;
   }
 
   .footer-bar {

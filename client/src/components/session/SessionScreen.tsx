@@ -1,7 +1,9 @@
 import type { FormEvent } from 'react'
 import type { ConnectionStatus, MatchMessage, Role } from '../../types/app'
+import { DrawingWorkspace } from './DrawingWorkspace'
 import { MatchPanel } from './MatchPanel'
 import { PainterReady } from './PainterReady'
+import { ReceivedDrawing } from './ReceivedDrawing'
 import { RequestForm } from './RequestForm'
 import { SessionStatus } from './SessionStatus'
 import { WaitingPanel } from './WaitingPanel'
@@ -13,6 +15,8 @@ type SessionScreenProps = {
   notice: string
   match: MatchMessage | null
   matchCountdown: number | null
+  deliveryErrorVersion: number
+  deliveredImage: Uint8Array | null
   isQueued: boolean
   requestText: string
   characterCount: number
@@ -21,6 +25,8 @@ type SessionScreenProps = {
   onRequestSubmit: (event: FormEvent<HTMLFormElement>) => void
   onJoinPainter: () => void
   onLeaveQueue: () => void
+  onDeliverDrawing: (frame: Uint8Array) => boolean
+  onDrawingError: (message: string) => void
   onBackToRoleSelection: () => void
 }
 
@@ -31,6 +37,8 @@ export function SessionScreen({
   notice,
   match,
   matchCountdown,
+  deliveryErrorVersion,
+  deliveredImage,
   isQueued,
   requestText,
   characterCount,
@@ -39,6 +47,8 @@ export function SessionScreen({
   onRequestSubmit,
   onJoinPainter,
   onLeaveQueue,
+  onDeliverDrawing,
+  onDrawingError,
   onBackToRoleSelection,
 }: SessionScreenProps) {
   return (
@@ -63,17 +73,30 @@ export function SessionScreen({
       {notice && <p className="session-notice" role="status">{notice}</p>}
 
       {match ? (
-        <MatchPanel match={match} matchCountdown={matchCountdown} />
+        match.role === 'painter' ? (
+          <DrawingWorkspace
+            match={match}
+            remainingMs={matchCountdown ?? 0}
+            deliveryErrorVersion={deliveryErrorVersion}
+            onDeliver={onDeliverDrawing}
+            onError={onDrawingError}
+          />
+        ) : (
+          <MatchPanel match={match} matchCountdown={matchCountdown} />
+        )
       ) : isQueued ? (
         <WaitingPanel role={role} onLeaveQueue={onLeaveQueue} />
       ) : role === 'requester' ? (
-        <RequestForm
-          requestText={requestText}
-          characterCount={characterCount}
-          canJoin={canJoinRequester}
-          onRequestTextChange={onRequestTextChange}
-          onSubmit={onRequestSubmit}
-        />
+        <>
+          {deliveredImage && <ReceivedDrawing image={deliveredImage} />}
+          <RequestForm
+            requestText={requestText}
+            characterCount={characterCount}
+            canJoin={canJoinRequester}
+            onRequestTextChange={onRequestTextChange}
+            onSubmit={onRequestSubmit}
+          />
+        </>
       ) : (
         <PainterReady
           connectionStatus={connectionStatus}

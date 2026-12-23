@@ -2,7 +2,11 @@ import { createServer, type Server } from 'node:http'
 import type { Duplex } from 'node:stream'
 import {
   HEARTBEAT_INTERVAL_MS,
+  IMAGE_ENCODING,
+  IMAGE_HEADER_BYTES,
+  IMAGE_PROTOCOL_VERSION,
   MAX_IMAGE_FRAME_BYTES,
+  RAW_IMAGE_BYTES,
   REQUEST_TEXT_MAX_LENGTH,
   type ClientMessage,
   type ServerErrorCode,
@@ -75,6 +79,45 @@ const decodeText = (data: RawData): string => {
   }
 
   return Buffer.concat(data).toString('utf8')
+}
+
+const toBuffer = (data: RawData): Buffer => {
+  if (Buffer.isBuffer(data)) {
+    return data
+  }
+  if (data instanceof ArrayBuffer) {
+    return Buffer.from(data)
+  }
+  return Buffer.concat(data)
+}
+
+const isValidImageFrame = (frame: Uint8Array): boolean => {
+  if (
+    frame.length < IMAGE_HEADER_BYTES ||
+    frame.length > MAX_IMAGE_FRAME_BYTES ||
+    frame[0] !== IMAGE_PROTOCOL_VERSION
+  ) {
+    return false
+  }
+
+  const encoding = frame[1]
+  const payload = frame.subarray(IMAGE_HEADER_BYTES)
+  if (encoding === IMAGE_ENCODING.raw) {
+    return payload.length === RAW_IMAGE_BYTES
+  }
+  if (encoding !== IMAGE_ENCODING.rle || payload.length === 0 || payload.length % 2 !== 0) {
+    return false
+  }
+
+  let decodedLength = 0
+  for (let index = 0; index < payload.length; index += 2) {
+    const runLength = payload[index]
+    if (runLength === undefined || runLength === 0) {
+      return false
+    }
+    decodedLength += runLength
+  }
+  return decodedLength === RAW_IMAGE_BYTES
 }
 
 const validateClientMessage = (
@@ -216,6 +259,18 @@ export const createApplicationServer = (
     const peer: MatchPeer = {
       isOpen: () => aliveSocket.readyState === WebSocket.OPEN,
       send: (message) => sendMessage(aliveSocket, message),
+      sendBinary: (frame, callback) => {
+        if (aliveSocket.readyState === WebSocket.OPEN) {
+          aliveSocket.send(frame, { binary: true }, (error) => {
+            if (error) {
+              logger('warn', 'websocket_image_relay_failed')
+            }
+            callback(error ?? undefined)
+          })
+          return
+        }
+        callback(new Error('WebSocket is not open'))
+      },
     }
 
     aliveSocket.on('pong', () => {
@@ -224,8 +279,15 @@ export const createApplicationServer = (
 
     aliveSocket.on('message', (data, isBinary) => {
       if (isBinary) {
-        logger('warn', 'binary_message_before_delivery_phase')
-        sendMessage(aliveSocket, { type: 'error', code: 'invalid_message' })
+        const frame = toBuffer(data)
+        if (!isValidImageFrame(frame)) {
+          logger('warn', 'invalid_image_frame')
+          sendMessage(aliveSocket, { type: 'error', code: 'invalid_message' })
+          return
+        }
+        if (!matchmaker.deliver(peer, frame)) {
+          sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+        }
         return
       }
 

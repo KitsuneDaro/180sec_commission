@@ -5,6 +5,13 @@ import { test } from 'node:test'
 import { WebSocket, type RawData } from 'ws'
 import { getTimeToNextBatch } from '../server/src/matchmaker.js'
 import { createApplicationServer } from '../server/src/server.js'
+import {
+  IMAGE_ENCODING,
+  IMAGE_HEADER_BYTES,
+  IMAGE_PROTOCOL_VERSION,
+  MAX_IMAGE_FRAME_BYTES,
+  RAW_IMAGE_BYTES,
+} from '../shared/src/protocol.js'
 
 const allowedOrigin = 'http://localhost:5174'
 const EVENT_TIMEOUT_MS = 10_000
@@ -64,14 +71,18 @@ const connectWebSocket = async (url: string, origin = allowedOrigin) => {
   return webSocket
 }
 
-const nextMessage = async (webSocket: WebSocket, phase = 'WebSocket message') => {
+const nextFrame = async (webSocket: WebSocket, phase = 'WebSocket frame') => {
   const queuedMessage = receivedMessages.get(webSocket)?.shift()
   const messagePromise = queuedMessage
     ? Promise.resolve(queuedMessage)
     : new Promise<[RawData, boolean]>((resolve) => {
       messageWaiters.get(webSocket)?.push(resolve)
     })
-  const [data, isBinary] = await withTimeout(messagePromise, phase)
+  return await withTimeout(messagePromise, phase)
+}
+
+const nextMessage = async (webSocket: WebSocket, phase = 'WebSocket message') => {
+  const [data, isBinary] = await nextFrame(webSocket, phase)
   assert.equal(isBinary, false)
   const messageData = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer)
   return JSON.parse(messageData.toString('utf8')) as Record<string, unknown>
@@ -204,9 +215,86 @@ test('payloads above the configured frame limit are closed', async (context) => 
 
   await nextMessage(webSocket)
   const closed = once(webSocket, 'close')
-  webSocket.send(Buffer.alloc(16 * 1024 + 1))
+  webSocket.send(Buffer.alloc(MAX_IMAGE_FRAME_BYTES + 1))
   const [statusCode] = await closed as [number]
   assert.equal(statusCode, 1009)
+})
+
+test('painter image is relayed to the requester and both peers are released', async (context) => {
+  const application = await startApplication({
+    now: () => 1,
+    batchIntervalMs: 100,
+    matchDurationMs: 5_000,
+  })
+  const requester = await connectWebSocket(application.url)
+  const painter = await connectWebSocket(application.url)
+  context.after(async () => {
+    await closeWebSocket(requester)
+    await closeWebSocket(painter)
+    await application.close()
+  })
+
+  await nextMessage(requester)
+  await nextMessage(painter)
+  requester.send(JSON.stringify({ type: 'join_requester', text: 'draw something' }))
+  painter.send(JSON.stringify({ type: 'join_painter' }))
+  const [requesterMatch, painterMatch] = await Promise.all([
+    nextMessageOfType(requester, 'matched'),
+    nextMessageOfType(painter, 'matched'),
+  ])
+  assert.equal(requesterMatch.matchId, painterMatch.matchId)
+
+  const imageFrame = Buffer.alloc(IMAGE_HEADER_BYTES + RAW_IMAGE_BYTES)
+  imageFrame[0] = IMAGE_PROTOCOL_VERSION
+  imageFrame[1] = IMAGE_ENCODING.raw
+  imageFrame.fill(0x5a, IMAGE_HEADER_BYTES)
+  painter.send(imageFrame)
+
+  const relayedFrame = await nextFrame(requester, 'relayed binary image')
+  assert.equal(relayedFrame[1], true)
+  assert.deepEqual(Buffer.isBuffer(relayedFrame[0])
+    ? relayedFrame[0]
+    : Buffer.from(relayedFrame[0] as ArrayBuffer), imageFrame)
+  await wait(20)
+  const readQueuedControl = (peer: WebSocket) =>
+    (receivedMessages.get(peer) ?? [])
+      .filter(([, isBinary]) => !isBinary)
+      .map(([data]) => JSON.parse(
+        Buffer.isBuffer(data) ? data.toString('utf8') : Buffer.from(data as ArrayBuffer).toString('utf8'),
+      ) as Record<string, unknown>)
+  assert.ok(readQueuedControl(requester).some((message) =>
+    message.type === 'delivered' && message.matchId === requesterMatch.matchId,
+  ))
+  assert.ok(readQueuedControl(painter).some((message) =>
+    message.type === 'delivered' && message.matchId === painterMatch.matchId,
+  ))
+
+  receivedMessages.get(requester)?.splice(0)
+  receivedMessages.get(painter)?.splice(0)
+  painter.send(imageFrame)
+  assert.deepEqual(await nextMessage(painter, 'duplicate delivery rejected'), {
+    type: 'error',
+    code: 'invalid_state',
+  })
+})
+
+test('malformed binary image frames are rejected without terminating the connection', async (context) => {
+  const application = await startApplication()
+  const webSocket = await connectWebSocket(application.url)
+  context.after(async () => {
+    await closeWebSocket(webSocket)
+    await application.close()
+  })
+
+  await nextMessage(webSocket)
+  const invalidFrame = Buffer.from([IMAGE_PROTOCOL_VERSION, IMAGE_ENCODING.raw, 0])
+  webSocket.send(invalidFrame)
+  assert.deepEqual(await nextMessage(webSocket), {
+    type: 'error',
+    code: 'invalid_message',
+  })
+  webSocket.send(JSON.stringify({ type: 'ping' }))
+  assert.equal((await nextMessage(webSocket)).type, 'tick_sync')
 })
 
 test('server sends WebSocket heartbeat frames', async (context) => {

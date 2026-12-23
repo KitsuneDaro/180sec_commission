@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ClientMessage } from '@shared/protocol'
 import type { ConnectionStatus, MatchMessage } from '../types/app'
+import { decodeImageFrame } from '../utils/imageCodec'
 import { isServerMessage } from '../utils/protocol'
 
 const webSocketUrl = import.meta.env.VITE_WS_URL ||
@@ -32,6 +33,8 @@ export const useWebSocketSession = () => {
   )
   const [nextBatchAt, setNextBatchAt] = useState<number | null>(null)
   const [serverTimeOffset, setServerTimeOffset] = useState(0)
+  const [deliveredImage, setDeliveredImage] = useState<Uint8Array | null>(null)
+  const [deliveryErrorVersion, setDeliveryErrorVersion] = useState(0)
   const webSocketRef = useRef<WebSocket | null>(null)
 
   useEffect(() => {
@@ -66,6 +69,7 @@ export const useWebSocketSession = () => {
       }
 
       webSocketRef.current = webSocket
+      webSocket.binaryType = 'arraybuffer'
       webSocket.onopen = () => {
         if (disposed) {
           webSocket.close()
@@ -76,10 +80,22 @@ export const useWebSocketSession = () => {
         setNotice('')
       }
 
-      webSocket.onmessage = (event) => {
+      webSocket.onmessage = async (event) => {
+        if (typeof event.data !== 'string') {
+          try {
+            const frame = event.data instanceof ArrayBuffer
+              ? new Uint8Array(event.data)
+              : new Uint8Array(await event.data.arrayBuffer())
+            setDeliveredImage(decodeImageFrame(frame))
+          } catch {
+            setNotice('納品画像を読み取れませんでした。')
+          }
+          return
+        }
+
         let payload: unknown
         try {
-          payload = JSON.parse(String(event.data))
+          payload = JSON.parse(event.data)
         } catch {
           setNotice('サーバーからの応答を読み取れませんでした。')
           return
@@ -97,6 +113,7 @@ export const useWebSocketSession = () => {
           case 'matched':
             setIsQueued(false)
             setMatch(payload)
+            setDeliveredImage(null)
             setNotice('')
             break
           case 'match_timeout':
@@ -117,7 +134,9 @@ export const useWebSocketSession = () => {
           case 'error':
             if (payload.code === 'invalid_state') {
               setIsQueued(false)
+              setMatch(null)
             }
+            setDeliveryErrorVersion((version) => version + 1)
             setNotice(errorLabel[payload.code] ?? '通信中に問題が発生しました。')
             break
         }
@@ -133,6 +152,7 @@ export const useWebSocketSession = () => {
         setConnectionStatus('reconnecting')
         setIsQueued(false)
         setMatch(null)
+        setDeliveredImage(null)
         setNextBatchAt(null)
         setNotice('接続が切れました。待機や進行中の依頼は解除され、再接続後に参加し直せます。')
         scheduleReconnect()
@@ -173,15 +193,31 @@ export const useWebSocketSession = () => {
     return true
   }
 
+  const sendBinaryFrame = (frame: Uint8Array) => {
+    const webSocket = webSocketRef.current
+    if (webSocket?.readyState !== WebSocket.OPEN) {
+      setNotice('サーバーに接続してから納品してください。')
+      return false
+    }
+    const binaryFrame = new ArrayBuffer(frame.byteLength)
+    new Uint8Array(binaryFrame).set(frame)
+    webSocket.send(binaryFrame)
+    return true
+  }
+
   return {
     connectionStatus,
     isQueued,
     match,
     notice,
+    deliveredImage,
     nextBatchAt,
     serverTimeOffset,
+    deliveryErrorVersion,
     setIsQueued,
     setNotice,
     sendClientMessage,
+    sendBinaryFrame,
+    clearDeliveredImage: () => setDeliveredImage(null),
   }
 }

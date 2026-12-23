@@ -58,6 +58,130 @@ test('requester and painter receive the same match with role-specific content', 
   }
 })
 
+test('painter can draw, deliver once, and the requester sees the received image', async ({ browser }) => {
+  const requesterContext = await browser.newContext()
+  const painterContext = await browser.newContext()
+  const requesterPage = await requesterContext.newPage()
+  const painterPage = await painterContext.newPage()
+
+  try {
+    await Promise.all([requesterPage.goto('/'), painterPage.goto('/')])
+    await Promise.all([
+      expect(requesterPage.getByText('サーバー接続中').first()).toBeVisible(),
+      expect(painterPage.getByText('サーバー接続中').first()).toBeVisible(),
+    ])
+
+    await requesterPage.getByRole('button', { name: /依頼する/ }).click()
+    await requesterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await requesterPage.getByLabel('依頼文').fill('一本の線を描いてください')
+
+    await painterPage.getByRole('button', { name: /絵を描く/ }).click()
+    await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await painterPage.getByRole('button', { name: /待機を開始/ }).click()
+    await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
+
+    const drawingCanvas = painterPage.locator('.drawing-canvas')
+    await expect(drawingCanvas).toBeVisible({ timeout: 8000 })
+    await drawingCanvas.scrollIntoViewIfNeeded()
+    const bounds = await drawingCanvas.boundingBox()
+    expect(bounds).not.toBeNull()
+    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.down()
+    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.up()
+
+    const drawnPixelCount = await drawingCanvas.evaluate((canvas) => {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return 0
+      }
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let darkPixels = 0
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === 0) {
+          darkPixels += 1
+        }
+      }
+      return darkPixels
+    })
+    expect(drawnPixelCount).toBeGreaterThan(0)
+
+    await painterPage.getByRole('button', { name: '消しゴム' }).click()
+    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.down()
+    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.up()
+    await expect.poll(() => drawingCanvas.evaluate((canvas) => {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return -1
+      }
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let darkPixels = 0
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === 0) {
+          darkPixels += 1
+        }
+      }
+      return darkPixels
+    })).toBe(0)
+
+    await painterPage.getByRole('button', { name: '描く' }).click()
+    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.down()
+    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.up()
+    await painterPage.getByRole('button', { name: '全消去' }).click()
+    await expect.poll(() => drawingCanvas.evaluate((canvas) => {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return -1
+      }
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let darkPixels = 0
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === 0) {
+          darkPixels += 1
+        }
+      }
+      return darkPixels
+    })).toBe(0)
+
+    await painterPage.mouse.move(bounds!.x + 180, bounds!.y + 250)
+    await painterPage.mouse.down()
+    await painterPage.mouse.move(bounds!.x + 320, bounds!.y + 250, { steps: 8 })
+    await painterPage.mouse.up()
+
+    await painterPage.getByRole('button', { name: '完成して納品' }).click()
+    await expect(requesterPage.getByRole('heading', { name: '絵が届きました' })).toBeVisible()
+    const receivedCanvas = requesterPage.locator('.received-canvas')
+    await expect(receivedCanvas).toBeVisible()
+    const pixelCount = await receivedCanvas.evaluate((canvas) => {
+      const context = canvas.getContext('2d')
+      if (!context) {
+        return { darkPixels: 0, centerPixel: 255 }
+      }
+      const { data } = context.getImageData(0, 0, canvas.width, canvas.height)
+      let darkPixels = 0
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === 0) {
+          darkPixels += 1
+        }
+      }
+      return {
+        darkPixels,
+        centerPixel: context.getImageData(250, 250, 1, 1).data[0] ?? 255,
+      }
+    })
+    expect(pixelCount.centerPixel).toBe(0)
+    expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount)
+    await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
+    await expect(requesterPage.getByLabel('依頼文')).toBeVisible()
+  } finally {
+    await Promise.all([requesterContext.close(), painterContext.close()])
+  }
+})
+
 test('requester flow fits a narrow mobile viewport', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto('/')

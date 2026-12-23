@@ -19,11 +19,15 @@ function App() {
     isQueued,
     match,
     notice,
+    deliveredImage,
+    deliveryErrorVersion,
     nextBatchAt,
     serverTimeOffset,
     setIsQueued,
     setNotice,
+    clearDeliveredImage,
     sendClientMessage,
+    sendBinaryFrame,
   } = useWebSocketSession()
 
   useEffect(() => {
@@ -39,6 +43,7 @@ function App() {
     }
 
     if (sendClientMessage({ type: 'join_requester', text: requestText })) {
+      clearDeliveredImage()
       setIsQueued(true)
       setNotice('')
     }
@@ -95,6 +100,8 @@ function App() {
             notice={notice}
             match={match}
             matchCountdown={matchCountdown ?? DRAWING_DURATION_MS}
+            deliveryErrorVersion={deliveryErrorVersion}
+            deliveredImage={deliveredImage}
             isQueued={isQueued}
             requestText={requestText}
             characterCount={characterCount}
@@ -103,6 +110,8 @@ function App() {
             onRequestSubmit={joinRequesterQueue}
             onJoinPainter={joinPainterPool}
             onLeaveQueue={leaveQueue}
+            onDeliverDrawing={sendBinaryFrame}
+            onDrawingError={setNotice}
             onBackToRoleSelection={backToRoleSelection}
           />
         )}

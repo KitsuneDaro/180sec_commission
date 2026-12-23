@@ -9,6 +9,7 @@ import {
 export type MatchPeer = {
   isOpen: () => boolean
   send: (message: ServerMessage) => void
+  sendBinary: (frame: Uint8Array, callback: (error?: Error) => void) => void
 }
 
 type PendingRequester = {
@@ -21,6 +22,7 @@ type ActiveMatch = {
   requester: MatchPeer
   painter: MatchPeer
   timeout: ReturnType<typeof setTimeout>
+  deliveryPending: boolean
 }
 
 type MatchmakerOptions = {
@@ -110,6 +112,52 @@ export class Matchmaker {
     }
 
     this.queuedPeers.delete(peer)
+    return true
+  }
+
+  deliver(peer: MatchPeer, frame: Uint8Array): boolean {
+    const matchId = this.matchedPeers.get(peer)
+    const match = matchId ? this.activeMatches.get(matchId) : undefined
+    if (!matchId || !match || match.painter !== peer) {
+      return false
+    }
+
+    if (!match.requester.isOpen()) {
+      this.releaseMatch(matchId)
+      if (peer.isOpen()) {
+        peer.send({ type: 'peer_disconnected', matchId })
+      }
+      return true
+    }
+
+    if (match.deliveryPending) {
+      return false
+    }
+
+    match.deliveryPending = true
+    match.requester.sendBinary(frame, (error) => {
+      if (this.activeMatches.get(matchId) !== match) {
+        return
+      }
+
+      if (error) {
+        match.deliveryPending = false
+        if (peer.isOpen()) {
+          peer.send({ type: 'error', code: 'server_error' })
+        }
+        this.logger('image_relay_failed')
+        return
+      }
+
+      this.releaseMatch(matchId)
+      if (match.requester.isOpen()) {
+        match.requester.send({ type: 'delivered', matchId })
+      }
+      if (peer.isOpen()) {
+        peer.send({ type: 'delivered', matchId })
+      }
+      this.logger('image_delivered')
+    })
     return true
   }
 
@@ -220,6 +268,7 @@ export class Matchmaker {
       requester: requester.peer,
       painter,
       timeout,
+      deliveryPending: false,
     }
     this.activeMatches.set(matchId, match)
     this.matchedPeers.set(requester.peer, matchId)

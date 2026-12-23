@@ -13,16 +13,22 @@ import {
   REQUEST_TEXT_MAX_LENGTH,
 } from '../shared/src/protocol.js'
 import type { ClientMessage, ServerMessage } from '../shared/src/protocol.js'
+import {
+  decodeImageFrame,
+  encodeImageFrame,
+  oneBitImageToRgba,
+  pixelsToOneBitImage,
+} from '../client/src/utils/imageCodec.js'
 
 test('shared protocol constants match the specification', () => {
   assert.equal(REQUEST_TEXT_MAX_LENGTH, 100)
   assert.equal(MATCH_INTERVAL_MS, 30_000)
   assert.equal(DRAWING_DURATION_MS, 180_000)
-  assert.deepEqual([CANVAS_WIDTH, CANVAS_HEIGHT, RAW_IMAGE_BYTES], [256, 256, 8192])
+  assert.deepEqual([CANVAS_WIDTH, CANVAS_HEIGHT, RAW_IMAGE_BYTES], [512, 512, 32768])
   assert.deepEqual(IMAGE_ENCODING, { raw: 0, rle: 1 })
   assert.equal(IMAGE_PROTOCOL_VERSION, 1)
   assert.equal(IMAGE_HEADER_BYTES, 2)
-  assert.equal(MAX_IMAGE_FRAME_BYTES, 16 * 1024)
+  assert.equal(MAX_IMAGE_FRAME_BYTES, 32 * 1024 + IMAGE_HEADER_BYTES)
 })
 
 test('client and server message unions accept protocol message shapes', () => {
@@ -50,4 +56,43 @@ test('client and server message unions accept protocol message shapes', () => {
 
   assert.equal(clientMessages.length, 4)
   assert.equal(serverMessages.length, 7)
+})
+
+test('raw and RLE image frames encode and decode without losing pixels', () => {
+  const solidImage = new Uint8Array(RAW_IMAGE_BYTES).fill(0xff)
+  const compressedFrame = encodeImageFrame(solidImage)
+  assert.equal(compressedFrame[1], IMAGE_ENCODING.rle)
+  assert.deepEqual(decodeImageFrame(compressedFrame), solidImage)
+
+  const noisyImage = Uint8Array.from(
+    { length: RAW_IMAGE_BYTES },
+    (_value, index) => index % 256,
+  )
+  const rawFrame = encodeImageFrame(noisyImage)
+  assert.equal(rawFrame[1], IMAGE_ENCODING.raw)
+  assert.equal(rawFrame.length, IMAGE_HEADER_BYTES + RAW_IMAGE_BYTES)
+  assert.deepEqual(decodeImageFrame(rawFrame), noisyImage)
+})
+
+test('one-bit pixels use black for set bits and white for clear bits', () => {
+  const rgba = new Uint8ClampedArray(RAW_IMAGE_BYTES * 8 * 4).fill(255)
+  rgba[0] = 0
+  rgba[1] = 0
+  rgba[2] = 0
+  const rawImage = pixelsToOneBitImage(rgba)
+  assert.equal(rawImage[0], 0x80)
+
+  const decodedRgba = oneBitImageToRgba(rawImage)
+  assert.deepEqual(Array.from(decodedRgba.slice(0, 8)), [0, 0, 0, 255, 255, 255, 255, 255])
+})
+
+test('image decoder rejects malformed headers and incomplete RLE data', () => {
+  assert.throws(() => decodeImageFrame(new Uint8Array(IMAGE_HEADER_BYTES)))
+
+  const invalidRle = new Uint8Array(IMAGE_HEADER_BYTES + 2)
+  invalidRle[0] = IMAGE_PROTOCOL_VERSION
+  invalidRle[1] = IMAGE_ENCODING.rle
+  invalidRle[2] = 0
+  invalidRle[3] = 255
+  assert.throws(() => decodeImageFrame(invalidRle))
 })
