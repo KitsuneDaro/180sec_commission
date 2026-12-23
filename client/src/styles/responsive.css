@@ -21,6 +21,11 @@
 }
 
 @media (max-width: 560px) {
+  .session-toast,
+  .image-action-toast {
+    top: 76px;
+  }
+
   .topbar {
     flex-wrap: wrap;
     gap: 5px 14px;
@@ -178,6 +183,14 @@
   .session-screen.is-completed .received-canvas {
     width: min(20svh, 140px);
     max-height: 20svh;
+  }
+
+  .session-screen.is-completed .painter-ready {
+    grid-template-columns: 1fr;
+  }
+
+  .session-screen.is-completed .painter-ready > p {
+    margin: 0;
   }
 
   .layer-panel {

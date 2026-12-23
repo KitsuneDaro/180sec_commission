@@ -12,7 +12,6 @@ type SessionScreenProps = {
   role: Role
   connectionStatus: ConnectionStatus
   nextBatchCountdown: number | null
-  notice: string
   match: MatchMessage | null
   matchCountdown: number | null
   deliveryErrorVersion: number
@@ -35,7 +34,6 @@ export function SessionScreen({
   role,
   connectionStatus,
   nextBatchCountdown,
-  notice,
   match,
   matchCountdown,
   deliveryErrorVersion,
@@ -78,16 +76,11 @@ export function SessionScreen({
         nextBatchCountdown={nextBatchCountdown}
       />
 
-      {notice && !isPainterDrawing && !isRequesterReceived && (
-        <p className="session-notice" role="status">{notice}</p>
-      )}
-
       {match ? (
         match.role === 'painter' ? (
           <DrawingWorkspace
             match={match}
             remainingMs={matchCountdown ?? 0}
-            notice={notice}
             deliveryErrorVersion={deliveryErrorVersion}
             onDeliver={onDeliverDrawing}
             onError={onDrawingError}

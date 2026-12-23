@@ -72,6 +72,8 @@ test('requester can replace the prompt without losing their queue position', asy
     await requesterPage.getByLabel('依頼文').fill('変更後の依頼')
     await requesterPage.getByRole('button', { name: /依頼を再送信/ }).click()
     await expect(requesterPage.getByText('依頼内容を更新しました。抽選待ちは継続しています。')).toBeVisible()
+    await expect(requesterPage.locator('.session-toast')).toHaveCSS('position', 'fixed')
+    await expect(requesterPage.locator('.session-toast')).not.toBeVisible({ timeout: 4000 })
 
     await painterPage.getByRole('button', { name: /絵を描く/ }).click()
     await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
@@ -299,13 +301,14 @@ test('painter can draw, deliver once, and the requester sees the received image'
     const receivedCanvas = requesterPage.locator('.received-canvas')
     await expect(receivedCanvas).toBeVisible()
     await expect(requesterPage.locator('.received-drawing')).toHaveClass(/is-celebrating/)
+    await expect(requesterPage.locator('.delivery-confetti .confetti-piece')).toHaveCount(28)
     await expect(requesterPage.getByRole('button', { name: '画像を保存' })).toBeVisible()
     await expect(requesterPage.getByRole('button', { name: '画像をコピー' })).toBeVisible()
     const imageDownload = requesterPage.waitForEvent('download')
     await requesterPage.getByRole('button', { name: '画像を保存' }).click()
     expect((await imageDownload).suggestedFilename()).toBe('180sec-commission.png')
     await requesterPage.getByRole('button', { name: '画像をコピー' }).click()
-    await expect(requesterPage.locator('.image-action-message')).not.toBeEmpty()
+    await expect(requesterPage.locator('.image-action-toast')).not.toBeEmpty()
     const pixelCount = await receivedCanvas.evaluate((canvas) => {
       const context = canvas.getContext('2d')
       if (!context) {
@@ -328,6 +331,36 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
     await expect(painterPage.getByRole('heading', { name: '納品しました' })).toBeVisible()
     await expect(painterPage.locator('.received-canvas')).toBeVisible()
+    await expect(painterPage.locator('.received-drawing')).toHaveClass(/is-celebrating/)
+    await expect(painterPage.locator('.delivery-confetti .confetti-piece')).toHaveCount(28)
+    const painterCompletedControls = await Promise.all([
+      painterPage.locator('.received-canvas').boundingBox(),
+      painterPage.getByRole('button', { name: /待機を開始/ }).boundingBox(),
+      painterPage.getByRole('button', { name: '役割選択へ戻る' }).boundingBox(),
+    ])
+    const painterCompletedViewport = painterPage.viewportSize()
+    expect(painterCompletedViewport).not.toBeNull()
+    for (const box of painterCompletedControls) {
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(painterCompletedViewport!.width)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(painterCompletedViewport!.height)
+    }
+    await painterPage.setViewportSize({ width: 390, height: 667 })
+    const mobilePainterCompletedControls = await Promise.all([
+      painterPage.locator('.received-canvas').boundingBox(),
+      painterPage.getByRole('button', { name: /待機を開始/ }).boundingBox(),
+      painterPage.getByRole('button', { name: '役割選択へ戻る' }).boundingBox(),
+    ])
+    for (const box of mobilePainterCompletedControls) {
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(667)
+    }
+    await painterPage.setViewportSize({ width: 1280, height: 720 })
     await expect(requesterPage.getByLabel('依頼文')).toBeVisible()
     const requesterControls = await Promise.all([
       receivedCanvas.boundingBox(),

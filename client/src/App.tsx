@@ -36,6 +36,12 @@ function App() {
     return () => window.clearInterval(clockTimer)
   }, [])
 
+  useEffect(() => {
+    if (!notice) return
+    const noticeTimer = window.setTimeout(() => setNotice(''), 3500)
+    return () => window.clearTimeout(noticeTimer)
+  }, [notice, setNotice])
+
   const joinRequesterQueue = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
     const characterCount = Array.from(requestText).length
@@ -91,6 +97,11 @@ function App() {
       <AppHeader connectionStatus={connectionStatus} />
 
       <main className="main-content">
+        {notice && (
+          <div className="session-toast" role="status" aria-live="polite">
+            {notice}
+          </div>
+        )}
         {activeRole === null ? (
           <RoleSelection
             selectedRole={selectedRole}
@@ -102,7 +113,6 @@ function App() {
             role={activeRole}
             connectionStatus={connectionStatus}
             nextBatchCountdown={nextBatchCountdown}
-            notice={notice}
             match={match}
             matchCountdown={matchCountdown ?? DRAWING_DURATION_MS}
             deliveryErrorVersion={deliveryErrorVersion}

@@ -9,7 +9,7 @@ type ReceivedDrawingProps = {
   compact?: boolean
 }
 
-const confettiPieces = Array.from({ length: 14 }, (_, index) => index)
+const confettiPieces = Array.from({ length: 28 }, (_, index) => index)
 
 export function ReceivedDrawing({
   image,
@@ -19,6 +19,12 @@ export function ReceivedDrawing({
 }: ReceivedDrawingProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null)
   const [actionMessage, setActionMessage] = useState('')
+
+  useEffect(() => {
+    if (!actionMessage) return
+    const actionMessageTimer = window.setTimeout(() => setActionMessage(''), 3500)
+    return () => window.clearTimeout(actionMessageTimer)
+  }, [actionMessage])
 
   useEffect(() => {
     const context = canvasRef.current?.getContext('2d')
@@ -75,6 +81,11 @@ export function ReceivedDrawing({
 
   return (
     <section className={`received-drawing${celebration ? ' is-celebrating' : ''}${compact ? ' is-compact' : ''}`} aria-live="polite">
+      {actionMessage && (
+        <div className="session-toast image-action-toast" role="status" aria-live="polite">
+          {actionMessage}
+        </div>
+      )}
       <div className="received-artwork">
         <div className="received-artwork-actions" aria-label="画像操作">
           <button type="button" className="image-action-button" onClick={() => void saveImage()}>画像を保存</button>
@@ -95,7 +106,6 @@ export function ReceivedDrawing({
       </div>
       <div className="received-drawing-caption">
         <h2>{title}</h2>
-        <p className="image-action-message" role="status">{actionMessage}</p>
       </div>
     </section>
   )

@@ -37,4 +37,11 @@ client は `tick_sync.serverTime - Date.now()` から server 時刻差を推定�
 
 ## 検証
 
+## 納品後の表示と通知
+
+- 再送信、納品完了、接続・送信状態などの操作通知はページ本文へ差し込まず、画面上部中央の `session-toast` として表示し、一定時間後に消す。
+- 画像操作の成功・失敗通知も同じトースト表示を使う。
+- 紙吹雪演出は納品作品の両脇から要素を放出し、作品は依頼側・絵描き側ともに納品画面内のコンパクトなレイアウトで表示する。
+- 納品画面ではスクロールを発生させず、作品、再待機・再参加操作、役割選択戻る操作をビューポート内に収める。
+
 `tests/` で `npm run test:e2e` を実行すると [`ui/session-flow.spec.ts`](../../tests/ui/session-flow.spec.ts) が動く。Playwright config が短い抽選周期のローカル server と Vite を起動し、役割選択、依頼文字数制約、待機/キャンセル、painter の依頼受信、mobile overflow を実際のブラウザーで確認する。CI でも Chromium を用いて同じテストを実行する。

@@ -16,7 +16,6 @@ import type { CanvasPoint, DrawingTool, LayerState, LayerVisibility } from './dr
 type DrawingWorkspaceProps = {
   match: Extract<MatchMessage, { role: 'painter' }>
   remainingMs: number
-  notice: string
   deliveryErrorVersion: number
   onDeliver: (frame: Uint8Array) => boolean
   onError: (message: string) => void
@@ -39,7 +38,6 @@ const MAX_HISTORY_ENTRIES = 20
 export function DrawingWorkspace({
   match,
   remainingMs,
-  notice,
   deliveryErrorVersion,
   onDeliver,
   onError,
@@ -582,7 +580,6 @@ export function DrawingWorkspace({
     <section className="drawing-workspace" aria-label="描画画面">
       <div className="drawing-status" aria-live="polite">
         <span className="match-id">MATCH {match.matchId.slice(0, 8)}</span>
-        {notice && <span className="drawing-notice">{notice}</span>}
       </div>
       <div className="drawing-heading">
         <p className="match-prompt drawing-prompt">{match.text}</p>

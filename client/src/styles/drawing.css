@@ -373,8 +373,7 @@
 
 .confetti-piece {
   position: absolute;
-  top: 50%;
-  left: 50%;
+  top: 58%;
   width: 7px;
   height: 12px;
   background: var(--coral);
@@ -388,25 +387,27 @@
 .confetti-piece.piece-5 { background: #e58b72; }
 .confetti-piece.piece-6 { background: #84b9a2; }
 
-.confetti-piece:nth-child(1) { --confetti-x: -190px; --confetti-y: -130px; }
-.confetti-piece:nth-child(2) { --confetti-x: 190px; --confetti-y: -135px; }
-.confetti-piece:nth-child(3) { --confetti-x: -220px; --confetti-y: -30px; }
-.confetti-piece:nth-child(4) { --confetti-x: 220px; --confetti-y: -20px; }
-.confetti-piece:nth-child(5) { --confetti-x: -210px; --confetti-y: 100px; }
-.confetti-piece:nth-child(6) { --confetti-x: 210px; --confetti-y: 110px; }
-.confetti-piece:nth-child(7) { --confetti-x: -150px; --confetti-y: 160px; }
-.confetti-piece:nth-child(8) { --confetti-x: 150px; --confetti-y: 165px; }
-.confetti-piece:nth-child(9) { --confetti-x: -250px; --confetti-y: 65px; }
-.confetti-piece:nth-child(10) { --confetti-x: 250px; --confetti-y: 70px; }
-.confetti-piece:nth-child(11) { --confetti-x: -125px; --confetti-y: -170px; }
-.confetti-piece:nth-child(12) { --confetti-x: 125px; --confetti-y: -175px; }
-.confetti-piece:nth-child(13) { --confetti-x: -175px; --confetti-y: 135px; }
-.confetti-piece:nth-child(14) { --confetti-x: 175px; --confetti-y: 140px; }
+.confetti-piece:nth-child(odd) {
+  left: 18%;
+  --confetti-x: 130px;
+  --confetti-y: -145px;
+}
+
+.confetti-piece:nth-child(even) {
+  left: 82%;
+  --confetti-x: -130px;
+  --confetti-y: -145px;
+}
+
+.confetti-piece:nth-child(3n) { --confetti-y: -30px; }
+.confetti-piece:nth-child(4n) { --confetti-y: 95px; }
+.confetti-piece:nth-child(5n) { --confetti-x: -210px; }
+.confetti-piece:nth-child(6n) { --confetti-x: 210px; }
 
 @keyframes celebrate-burst {
   from {
     opacity: 1;
-    transform: translate(-50%, -50%) rotate(0);
+    transform: translate(0, 20px) rotate(0);
   }
   to {
     opacity: 0;
@@ -435,6 +436,15 @@
 .session-screen.is-completed .received-canvas {
   width: min(38svh, 320px, calc(100vw - 130px));
   max-height: 38svh;
+}
+
+.session-screen.is-completed .received-drawing {
+  max-height: 42svh;
+}
+
+.session-screen.is-completed .received-canvas {
+  width: min(32svh, 280px, calc(100vw - 130px));
+  max-height: 32svh;
 }
 
 .session-screen.is-received .request-form {
@@ -466,6 +476,10 @@
 }
 
 .session-screen.is-completed .painter-ready {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
   min-height: 0;
   margin-top: 0;
   padding-block: 8px;
