@@ -166,6 +166,19 @@ test('painter can draw, deliver once, and the requester sees the received image'
     const canvasBox = visibleLayout[0]!
     const buttonBox = visibleLayout[1]!
     expect(canvasBox.y).toBeGreaterThanOrEqual(buttonBox.y + buttonBox.height)
+    const toolbarButtonBoxes = await Promise.all([
+      painterPage.getByRole('button', { name: '描く' }).boundingBox(),
+      painterPage.getByRole('button', { name: 'スポイト' }).boundingBox(),
+      painterPage.getByRole('button', { name: 'バケツ' }).boundingBox(),
+      painterPage.locator('.eraser-toggle').boundingBox(),
+      painterPage.getByRole('button', { name: '全消去' }).boundingBox(),
+      deliverButton.boundingBox(),
+    ])
+    for (const box of toolbarButtonBoxes) {
+      expect(box).not.toBeNull()
+    }
+    const toolbarRowY = toolbarButtonBoxes.map((box) => box!.y)
+    expect(Math.max(...toolbarRowY) - Math.min(...toolbarRowY)).toBeLessThanOrEqual(2)
     const panelBox = await painterPage.locator('.layer-panel').boundingBox()
     expect(panelBox).not.toBeNull()
     expect(panelBox!.width).toBeLessThan(160)

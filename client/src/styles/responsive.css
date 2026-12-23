@@ -165,8 +165,17 @@
     width: min(100%, 600px, max(72px, calc(100svh - 552px)), calc(100vw - 24px));
   }
 
-  .drawing-actions {
-    grid-template-columns: 96px minmax(0, 1fr);
+  .session-screen.is-drawing .drawing-tools {
+    flex-wrap: wrap;
+  }
+
+  .session-screen.is-drawing .drawing-tools .secondary-button,
+  .session-screen.is-drawing .drawing-tools .eraser-toggle,
+  .session-screen.is-drawing .drawing-deliver-tool {
+    width: 82px;
+    min-width: 0;
+    grid-column: auto;
+    padding-inline: 4px;
   }
 
   .session-screen.is-drawing .layer-row {

@@ -136,16 +136,43 @@
 .drawing-tools {
   display: flex;
   width: 100%;
-  flex-wrap: wrap;
-  gap: 8px;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 6px;
 }
 
-.drawing-actions {
-  display: grid;
-  width: min(100%, 512px);
-  grid-template-columns: auto minmax(0, 1fr);
+.drawing-tools .secondary-button,
+.drawing-tools .eraser-toggle,
+.drawing-deliver-tool {
+  width: 82px;
+  min-height: 40px;
+  box-sizing: border-box;
+  justify-content: center;
+  padding-inline: 10px;
+  font-size: 12px;
+  text-align: center;
+}
+
+.drawing-deliver-tool {
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--ink);
+  color: white;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.drawing-deliver-tool:not(:disabled):hover {
+  background: var(--coral-dark);
+}
+
+.drawing-deliver-tool:disabled {
+  opacity: 0.38;
+  cursor: not-allowed;
 }
 
 .clear-layer-button {
@@ -291,10 +318,6 @@
 .drawing-canvas {
   touch-action: none;
   cursor: crosshair;
-}
-
-.drawing-deliver-button {
-  width: 100%;
 }
 
 .received-drawing {

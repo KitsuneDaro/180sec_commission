@@ -75,8 +75,6 @@ export function DrawingControls({
         >
           REDO
         </button>
-      </div>
-      <div className="drawing-actions" role="group" aria-label="キャンバス操作">
         <button
           className="secondary-button clear-layer-button"
           type="button"
@@ -86,7 +84,7 @@ export function DrawingControls({
           全消去
         </button>
         <button
-          className="continue-button drawing-deliver-button"
+          className="drawing-deliver-tool"
           type="button"
           disabled={isSending || remainingMs <= 0}
           onClick={onDeliver}
