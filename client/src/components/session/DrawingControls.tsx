@@ -89,7 +89,7 @@ export function DrawingControls({
           disabled={isSending || remainingMs <= 0}
           onClick={onDeliver}
         >
-          {isSending ? '送信中…' : '完成して納品'} <span aria-hidden="true">→</span>
+          {isSending ? '送信中…' : '納品'} <span aria-hidden="true">→</span>
         </button>
       </div>
     </>
