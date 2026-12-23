@@ -160,6 +160,19 @@
   overflow: hidden;
 }
 
+.session-screen.is-requester-queued {
+  width: min(100%, 760px);
+  max-height: 100%;
+  min-height: 0;
+  align-content: start;
+  overflow: hidden;
+}
+
+.session-screen.is-requester-queued .session-heading,
+.session-screen.is-requester-queued .session-status {
+  display: none;
+}
+
 .session-screen.is-completed {
   grid-template-rows: minmax(0, 1fr) auto auto;
 }
@@ -175,6 +188,11 @@
 
 .queue-content {
   width: 100%;
+}
+
+.session-screen.is-received,
+.requester-queue {
+  min-height: 0;
 }
 
 .requester-queue {

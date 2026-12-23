@@ -72,6 +72,13 @@ test('requester can replace the prompt without losing their queue position', asy
     await requesterPage.getByLabel('依頼文').fill('変更後の依頼')
     await requesterPage.getByRole('button', { name: /依頼を再送信/ }).click()
     await expect(requesterPage.getByText('依頼内容を更新しました。抽選待ちは継続しています。')).toBeVisible()
+    await requesterPage.setViewportSize({ width: 390, height: 667 })
+    const queuedResubmitButton = await requesterPage.getByRole('button', { name: /依頼を再送信/ }).boundingBox()
+    const queuedFooter = await requesterPage.locator('.footer-bar').boundingBox()
+    expect(queuedResubmitButton).not.toBeNull()
+    expect(queuedFooter).not.toBeNull()
+    expect(queuedResubmitButton!.y + queuedResubmitButton!.height).toBeLessThanOrEqual(queuedFooter!.y)
+    await requesterPage.setViewportSize({ width: 1280, height: 720 })
     await expect(requesterPage.locator('.session-toast')).toHaveCSS('position', 'fixed')
     await expect(requesterPage.locator('.session-toast')).not.toBeVisible({ timeout: 4000 })
 
@@ -147,7 +154,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
 
     const drawingCanvas = painterPage.locator('.drawing-canvas')
     await expect(drawingCanvas).toBeVisible({ timeout: 8000 })
-    const deliverButton = painterPage.getByRole('button', { name: '完成して納品' })
+    const deliverButton = painterPage.getByRole('button', { name: '納品' })
     await expect(deliverButton).toBeVisible()
     const visibleLayout = await Promise.all([
       drawingCanvas.boundingBox(),
@@ -202,11 +209,11 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
     await expect(painterPage.locator('.layer-row .layer-name')).toHaveText([
-      '5. レイヤー5',
-      '4. レイヤー4',
-      '3. レイヤー3',
-      '2. レイヤー2',
-      '1. レイヤー1',
+      'layer 5',
+      'layer 4',
+      'layer 3',
+      'layer 2',
+      'layer 1',
     ])
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()
     await painterPage.getByRole('checkbox', { name: '消しゴム' }).check()
@@ -217,15 +224,15 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await expect(painterPage.getByRole('checkbox', { name: '消しゴム' })).not.toBeChecked()
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()
     await expect(painterPage.locator('.layer-row')).toHaveCount(5)
-    const firstLayerVisibility = painterPage.getByRole('button', { name: 'レイヤー1: 表示' })
+    const firstLayerVisibility = painterPage.getByRole('button', { name: 'layer 1: 表示' })
     await firstLayerVisibility.click()
-    await expect(painterPage.getByRole('button', { name: 'レイヤー1: 下書き表示' })).toBeVisible()
+    await expect(painterPage.getByRole('button', { name: 'layer 1: 下書き表示' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeDisabled()
-    await painterPage.getByRole('button', { name: 'レイヤー1: 下書き表示' }).click()
-    await expect(painterPage.getByRole('button', { name: 'レイヤー1: 非表示' })).toBeVisible()
+    await painterPage.getByRole('button', { name: 'layer 1: 下書き表示' }).click()
+    await expect(painterPage.getByRole('button', { name: 'layer 1: 非表示' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeDisabled()
-    await painterPage.getByRole('button', { name: 'レイヤー1: 非表示' }).click()
-    await expect(painterPage.getByRole('button', { name: 'レイヤー1: 表示' })).toBeVisible()
+    await painterPage.getByRole('button', { name: 'layer 1: 非表示' }).click()
+    await expect(painterPage.getByRole('button', { name: 'layer 1: 表示' })).toBeVisible()
     await expect(painterPage.getByText(
       'P2P接続が確立しました。画像は直接送信されます。',
     )).toBeVisible({ timeout: 8000 })
@@ -315,7 +322,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await painterPage.mouse.up()
 
     painterPage.once('dialog', (dialog) => dialog.accept())
-    await painterPage.getByRole('button', { name: '完成して納品' }).click()
+    await painterPage.getByRole('button', { name: '納品' }).click()
     await expect(requesterPage.getByRole('heading', { name: '絵が届きました' })).toBeVisible()
     const receivedCanvas = requesterPage.locator('.received-canvas')
     await expect(receivedCanvas).toBeVisible()
@@ -401,6 +408,11 @@ test('painter can draw, deliver once, and the requester sees the received image'
       expect(box!.x + box!.width).toBeLessThanOrEqual(requesterViewport!.width)
       expect(box!.y + box!.height).toBeLessThanOrEqual(requesterViewport!.height)
     }
+    const requesterFooter = await requesterPage.locator('.footer-bar').boundingBox()
+    expect(requesterFooter).not.toBeNull()
+    for (const box of requesterControls) {
+      expect(box!.y + box!.height).toBeLessThanOrEqual(requesterFooter!.y)
+    }
     await requesterPage.setViewportSize({ width: 390, height: 667 })
     const mobileRequesterControls = await Promise.all([
       receivedCanvas.boundingBox(),
@@ -414,6 +426,11 @@ test('painter can draw, deliver once, and the requester sees the received image'
       expect(box!.y).toBeGreaterThanOrEqual(0)
       expect(box!.x + box!.width).toBeLessThanOrEqual(390)
       expect(box!.y + box!.height).toBeLessThanOrEqual(667)
+    }
+    const mobileRequesterFooter = await requesterPage.locator('.footer-bar').boundingBox()
+    expect(mobileRequesterFooter).not.toBeNull()
+    for (const box of mobileRequesterControls) {
+      expect(box!.y + box!.height).toBeLessThanOrEqual(mobileRequesterFooter!.y)
     }
     await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
     await expect(requesterPage.getByRole('heading', { name: '抽選を待っています' })).toBeVisible()
@@ -518,7 +535,7 @@ test('painter automatically delivers the drawing when time runs out', async ({ b
 
     await expect(painterPage.locator('.drawing-canvas')).toBeVisible({ timeout: 8000 })
     await expect(requesterPage.getByRole('heading', { name: '絵が届きました' })).toBeVisible({ timeout: 9000 })
-    await expect(painterPage.getByRole('button', { name: '完成して納品' })).toHaveCount(0)
+    await expect(painterPage.getByRole('button', { name: '納品' })).toHaveCount(0)
   } finally {
     await Promise.all([requesterContext.close(), painterContext.close()])
   }
@@ -559,7 +576,7 @@ test('painter delivery falls back to the WebSocket relay when WebRTC is unavaila
     await expect(painterPage.getByText('P2P接続を確立できないため、サーバー中継に切り替えました。'))
       .toBeVisible({ timeout: 8000 })
     painterPage.once('dialog', (dialog) => dialog.accept())
-    await painterPage.getByRole('button', { name: '完成して納品' }).click()
+    await painterPage.getByRole('button', { name: '納品' }).click()
     await expect(requesterPage.getByRole('heading', { name: '絵が届きました' }))
       .toBeVisible({ timeout: 8000 })
     await expect(requesterPage.locator('.received-canvas')).toBeVisible()

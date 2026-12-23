@@ -17,7 +17,7 @@ export function MatchPanel({ match, matchCountdown }: MatchPanelProps) {
       {match.role === 'painter' ? (
         <p className="match-prompt">{match.text}</p>
       ) : (
-        <p className="match-prompt requester-prompt">絵描きが制作しています。</p>
+        <p className="match-prompt requester-prompt">絵描きが制作しています。サイトは閉じないでください。</p>
       )}
       <div className="match-timer-row">
         <span>{match.role === 'painter' ? '残り時間' : '制作終了予定まで'}</span>

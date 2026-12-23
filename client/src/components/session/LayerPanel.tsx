@@ -29,7 +29,7 @@ export function LayerPanel({
             disabled={isSending}
             onClick={() => onActiveLayerChange(index)}
           >
-            {index + 1}. {layer.name}
+            {layer.name}
           </button>
           <button
             type="button"

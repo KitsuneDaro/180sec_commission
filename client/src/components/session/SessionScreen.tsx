@@ -54,9 +54,10 @@ export function SessionScreen({
   const isPainterDrawing = role === 'painter' && match?.role === 'painter'
   const isRequesterReceived = role === 'requester' && deliveredImage !== null && match === null
   const isPainterCompleted = role === 'painter' && deliveredImage !== null && match === null && !isQueued
+  const isRequesterQueued = role === 'requester' && isQueued
   return (
     <section
-      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}${isRequesterReceived ? ' is-received' : ''}${isPainterCompleted ? ' is-completed' : ''}`}
+      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}${isRequesterReceived ? ' is-received' : ''}${isPainterCompleted ? ' is-completed' : ''}${isRequesterQueued ? ' is-requester-queued' : ''}`}
       aria-labelledby="page-title"
     >
       <div className="session-heading">

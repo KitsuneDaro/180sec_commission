@@ -27,11 +27,11 @@ type DrawingSnapshot = {
 }
 
 const INITIAL_LAYERS: LayerState[] = [
-  { name: 'レイヤー1', visibility: 'visible' },
-  { name: 'レイヤー2', visibility: 'visible' },
-  { name: 'レイヤー3', visibility: 'visible' },
-  { name: 'レイヤー4', visibility: 'visible' },
-  { name: 'レイヤー5', visibility: 'visible' },
+  { name: 'layer 1', visibility: 'visible' },
+  { name: 'layer 2', visibility: 'visible' },
+  { name: 'layer 3', visibility: 'visible' },
+  { name: 'layer 4', visibility: 'visible' },
+  { name: 'layer 5', visibility: 'visible' },
 ]
 const MAX_HISTORY_ENTRIES = 20
 
@@ -54,8 +54,8 @@ export function DrawingWorkspace({
   const [eraserEnabled, setEraserEnabled] = useState(false)
   const [activeLayer, setActiveLayer] = useState(0)
   const [layers, setLayers] = useState<LayerState[]>(INITIAL_LAYERS)
-  const [penSize, setPenSize] = useState(5)
-  const [eraserSize, setEraserSize] = useState(5)
+  const [penSize, setPenSize] = useState(3)
+  const [eraserSize, setEraserSize] = useState(3)
   const [tone, setTone] = useState(8)
   const [canUndo, setCanUndo] = useState(false)
   const [canRedo, setCanRedo] = useState(false)

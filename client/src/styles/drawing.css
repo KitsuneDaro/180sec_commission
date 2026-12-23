@@ -389,7 +389,7 @@
 }
 
 .received-drawing.is-compact .received-canvas {
-  width: min(18svh, 140px);
+  width: min(16svh, 120px);
 }
 
 .received-drawing.is-compact .received-drawing-caption h2 {
@@ -477,8 +477,8 @@
 
 .session-screen.is-received .received-canvas,
 .session-screen.is-completed .received-canvas {
-  width: min(46svh, 420px, calc(100vw - 130px));
-  max-height: 46svh;
+  width: min(40svh, 360px, calc(100vw - 130px));
+  max-height: 40svh;
 }
 
 .session-screen.is-completed .received-drawing {
@@ -486,8 +486,8 @@
 }
 
 .session-screen.is-completed .received-canvas {
-  width: min(46svh, 420px, calc(100vw - 130px));
-  max-height: 46svh;
+  width: min(40svh, 360px, calc(100vw - 130px));
+  max-height: 40svh;
 }
 
 .session-screen.is-received .request-form {

@@ -227,7 +227,7 @@
 
   .requester-queue {
     grid-template-columns: 1fr;
-    gap: 4px;
+    gap: 2px;
   }
 
   .requester-queue .request-form {
@@ -239,8 +239,25 @@
   }
 
   .session-screen.is-received .received-canvas {
-    width: min(34svh, 230px, calc(100vw - 24px));
-    max-height: 34svh;
+    width: min(28svh, 210px, calc(100vw - 24px));
+    max-height: 28svh;
+  }
+
+  .received-drawing.is-compact {
+    max-height: 18svh;
+  }
+
+  .received-drawing.is-compact .received-canvas {
+    width: min(14svh, 110px);
+  }
+
+  .session-screen.is-received .request-form {
+    gap: 2px;
+  }
+
+  .session-screen.is-received .request-form textarea {
+    height: 52px;
+    min-height: 52px;
   }
 
   .footer-bar {
