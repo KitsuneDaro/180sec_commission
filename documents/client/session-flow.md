@@ -29,6 +29,7 @@
 2. 待機中のキャンセルは `leave_queue` を送る。
 3. `matched` 受信時に依頼文と `endsAt` を表示する。
 4. timeout、相手切断、WebSocket 切断では match/queue 表示を解除する。自動再参加はしない。
+5. 描画機能、レイヤー、トーン、スポイト、バケツの詳細は [`drawing-tools.md`](drawing-tools.md) を参照する。
 
 ## タイマー
 
