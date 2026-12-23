@@ -63,11 +63,11 @@ export function SessionScreen({
         <p className="eyebrow"><span className="eyebrow-dot" />
           {role === 'requester' ? '依頼側' : '絵描き側'}
         </p>
-        <h1 id="page-title">{role === 'requester' ? 'お題を届ける' : 'お題を待つ'}</h1>
+        <h1 id="page-title">{role === 'requester' ? '依頼を届ける' : '依頼を待つ'}</h1>
         <p className="intro-description">
           {role === 'requester'
             ? '描いてほしい内容を入力して、抽選に参加します。'
-            : '待機して、届いたお題を180秒で描きます。'}
+            : '待機して、届いた依頼を180秒で描きます。'}
         </p>
       </div>
 

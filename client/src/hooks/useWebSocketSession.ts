@@ -621,7 +621,7 @@ export const useWebSocketSession = () => {
   const sendBinaryFrame = (frame: Uint8Array) => {
     const currentMatch = activeMatchRef.current
     if (currentMatch?.role !== 'painter') {
-      setNotice('納品できるお題がありません。')
+      setNotice('納品できる依頼がありません。')
       return false
     }
 

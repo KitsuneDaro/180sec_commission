@@ -53,7 +53,7 @@ npm run dev -- --host 127.0.0.1 --port 5174 --strictPort --bypass-lock
 
 ### 中継フォールバックの確認
 
-各ページでお題に参加する前に、開発者ツールのConsoleで以下を実行すると、そのページの WebRTC を無効にできます。依頼側・絵描き側の両方で実行してから抽選を行います。
+各ページで依頼に参加する前に、開発者ツールのConsoleで以下を実行すると、そのページの WebRTC を無効にできます。依頼側・絵描き側の両方で実行してから抽選を行います。
 
 ```javascript
 Object.defineProperty(window, 'RTCPeerConnection', {

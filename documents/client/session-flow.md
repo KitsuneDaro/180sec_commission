@@ -33,7 +33,7 @@
 
 ## タイマー
 
-client は `tick_sync.serverTime - Date.now()` から server 時刻差を推定する。抽選 countdown は `tick_sync.nextBatchInMs`、制作 countdown は `matched.endsAt` をそれぞれ基準にし、ブラウザーの表示更新間隔が期限判定を決めないようにする。Sprint 3 では painter にお題と残り時間を示し、描画 Canvas と画像納品は Sprint 4 で実装する。
+client は `tick_sync.serverTime - Date.now()` から server 時刻差を推定する。抽選 countdown は `tick_sync.nextBatchInMs`、制作 countdown は `matched.endsAt` をそれぞれ基準にし、ブラウザーの表示更新間隔が期限判定を決めないようにする。Sprint 3 では painter に依頼と残り時間を示し、描画 Canvas と画像納品は Sprint 4 で実装する。
 
 ## 検証
 

@@ -11,7 +11,7 @@ export function MatchPanel({ match, matchCountdown }: MatchPanelProps) {
   return (
     <section className={`match-panel${match.role === 'painter' ? ' painter-match' : ''}`} aria-live="polite">
       <div className="match-panel-topline">
-        <span>{match.role === 'requester' ? '依頼を届けました' : 'お題が届きました'}</span>
+        <span>{match.role === 'requester' ? '依頼を届けました' : '依頼が届きました'}</span>
         <span className="match-id">MATCH {match.matchId.slice(0, 8)}</span>
       </div>
       {match.role === 'painter' ? (

@@ -105,12 +105,12 @@ test('requester and painter receive the same match with role-specific content', 
     await painterPage.getByRole('button', { name: /絵を描く/ }).click()
     await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
     await painterPage.getByRole('button', { name: /待機を開始/ }).click()
-    await expect(painterPage.getByRole('heading', { name: 'お題を待っています' })).toBeVisible()
+    await expect(painterPage.getByRole('heading', { name: '依頼を待っています' })).toBeVisible()
 
     await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
     await expect(requesterPage.getByText('依頼を届けました')).toBeVisible({ timeout: 8000 })
     await expect(painterPage.locator('.drawing-prompt')).toHaveText('青いマグカップの上の小鳥', { timeout: 8000 })
-    await expect(painterPage.getByText('お題が届きました')).toHaveCount(0)
+    await expect(painterPage.getByText('依頼が届きました')).toHaveCount(0)
 
     const requesterMatch = await requesterPage.locator('.match-id').innerText()
     const painterMatch = await painterPage.locator('.match-id').innerText()

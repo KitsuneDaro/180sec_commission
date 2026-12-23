@@ -30,7 +30,7 @@ export function RoleSelection({
         >
           <span className="role-number">01</span>
           <span className="role-title">依頼する</span>
-          <span className="role-description">お題を送って、絵を受け取る</span>
+          <span className="role-description">依頼を送って、絵を受け取る</span>
           <span className="role-arrow" aria-hidden="true">↗</span>
         </button>
         <button
@@ -41,7 +41,7 @@ export function RoleSelection({
         >
           <span className="role-number">02</span>
           <span className="role-title">絵を描く</span>
-          <span className="role-description">お題を受けて、三分で描く</span>
+          <span className="role-description">依頼を受けて、三分で描く</span>
           <span className="role-arrow" aria-hidden="true">↗</span>
         </button>
       </div>
