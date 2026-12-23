@@ -63,6 +63,18 @@ export class Matchmaker {
     return true
   }
 
+  updateRequester(peer: MatchPeer, text: string): boolean {
+    if (this.queuedPeers.get(peer) !== 'requester') {
+      return false
+    }
+    const queuedRequester = this.requesterQueue.find((requester) => requester.peer === peer)
+    if (!queuedRequester) {
+      return false
+    }
+    queuedRequester.text = text
+    return true
+  }
+
   joinPainter(peer: MatchPeer): boolean {
     if (!this.isAvailable(peer)) {
       return false

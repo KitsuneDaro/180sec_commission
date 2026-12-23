@@ -22,6 +22,10 @@ type DrawingWorkspaceProps = {
   onError: (message: string) => void
 }
 
+type DrawingSnapshot = {
+  layerIndex: number
+  image: ImageData
+}
 
 const INITIAL_LAYERS: LayerState[] = [
   { name: 'レイヤー1', visibility: 'visible' },
@@ -30,6 +34,7 @@ const INITIAL_LAYERS: LayerState[] = [
   { name: 'レイヤー4', visibility: 'visible' },
   { name: 'レイヤー5', visibility: 'visible' },
 ]
+const MAX_HISTORY_ENTRIES = 20
 
 export function DrawingWorkspace({
   match,
@@ -57,6 +62,10 @@ export function DrawingWorkspace({
   const [pendingDeliveryVersion, setPendingDeliveryVersion] = useState<number | null>(null)
   const autoDeliveryMatchRef = useRef<string | null>(null)
   const deliverDrawingRef = useRef<((automatic?: boolean) => void) | null>(null)
+  const undoStackRef = useRef<DrawingSnapshot[]>([])
+  const redoStackRef = useRef<DrawingSnapshot[]>([])
+  const undoRef = useRef<(() => void) | null>(null)
+  const redoRef = useRef<(() => void) | null>(null)
   const isSending = pendingDeliveryVersion === deliveryErrorVersion
 
   useEffect(() => {
@@ -220,8 +229,9 @@ export function DrawingWorkspace({
     const image = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
     const color = eraserEnabledRef.current ? 0 : toneToGray(tone)
     const baseSize = eraserEnabledRef.current ? eraserSize : penSize
-    const startRadius = Math.max(0.5, (baseSize * (0.5 + startPressure)) / 2)
-    const endRadius = Math.max(0.5, (baseSize * (0.5 + endPressure)) / 2)
+    const eraserPadding = eraserEnabledRef.current ? 1 : 0
+    const startRadius = Math.max(0.5, (baseSize * (0.5 + startPressure)) / 2 + eraserPadding)
+    const endRadius = Math.max(0.5, (baseSize * (0.5 + endPressure)) / 2 + eraserPadding)
     const dx = end.x - start.x
     const dy = end.y - start.y
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))))
@@ -261,7 +271,8 @@ export function DrawingWorkspace({
     const pressure = event.pressure > 0 ? event.pressure : 0.5
     lastPressureRef.current = pressure
     const baseSize = eraserEnabledRef.current ? eraserSize : penSize
-    const radius = Math.max(0.5, (baseSize * (0.5 + pressure)) / 2)
+    const eraserPadding = eraserEnabledRef.current ? 1 : 0
+    const radius = Math.max(0.5, (baseSize * (0.5 + pressure)) / 2 + eraserPadding)
     const image = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
     stampHardPixelDisk(
       image,
@@ -273,26 +284,66 @@ export function DrawingWorkspace({
     context.putImageData(image, 0, 0)
   }
 
+  const recordUndoSnapshot = (layerIndex: number) => {
+    const context = layerCanvasRef.current[layerIndex]?.getContext('2d')
+    if (!context) return
+    undoStackRef.current.push({
+      layerIndex,
+      image: context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT),
+    })
+    if (undoStackRef.current.length > MAX_HISTORY_ENTRIES) undoStackRef.current.shift()
+    redoStackRef.current = []
+  }
+
+  const restoreSnapshot = (
+    source: DrawingSnapshot[],
+    destination: DrawingSnapshot[],
+  ) => {
+    const snapshot = source.pop()
+    if (!snapshot) return
+    const context = layerCanvasRef.current[snapshot.layerIndex]?.getContext('2d')
+    if (!context) {
+      source.push(snapshot)
+      return
+    }
+    destination.push({
+      layerIndex: snapshot.layerIndex,
+      image: context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT),
+    })
+    if (destination.length > MAX_HISTORY_ENTRIES) destination.shift()
+    context.putImageData(snapshot.image, 0, 0)
+    redrawCanvas()
+  }
+
+  const undo = () => restoreSnapshot(undoStackRef.current, redoStackRef.current)
+  const redo = () => restoreSnapshot(redoStackRef.current, undoStackRef.current)
+
+  const sampleTone = (point: CanvasPoint) => {
+    const composite = getVisibleComposite(false)
+    if (!composite) return
+    const x = Math.max(0, Math.min(CANVAS_WIDTH - 1, Math.floor(point.x)))
+    const y = Math.max(0, Math.min(CANVAS_HEIGHT - 1, Math.floor(point.y)))
+    const red = composite.data[(y * CANVAS_WIDTH + x) * 4] ?? 255
+    setTone(red < 128 ? 8 : grayToTone(red))
+    setTool('pen')
+    toolRef.current = 'pen'
+    setEraserEnabled(false)
+    eraserEnabledRef.current = false
+  }
+
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
     if (isSending) return
     event.preventDefault()
-    event.currentTarget.setPointerCapture(event.pointerId)
     const point = getCanvasPoint(event)
+    if (event.button === 2) {
+      sampleTone(point)
+      return
+    }
+    event.currentTarget.setPointerCapture(event.pointerId)
     const activeTool = toolRef.current
 
     if (activeTool === 'eyedropper') {
-      const composite = getVisibleComposite(false)
-      if (!composite) return
-      const x = Math.max(0, Math.min(CANVAS_WIDTH - 1, Math.floor(point.x)))
-      const y = Math.max(0, Math.min(CANVAS_HEIGHT - 1, Math.floor(point.y)))
-      const offset = (y * CANVAS_WIDTH + x) * 4
-      const red = composite.data[offset] ?? 255
-      if (red < 128) setTone(8)
-      else setTone(grayToTone(red))
-      setTool('pen')
-      toolRef.current = 'pen'
-      setEraserEnabled(false)
-      eraserEnabledRef.current = false
+      sampleTone(point)
       return
     }
 
@@ -309,6 +360,7 @@ export function DrawingWorkspace({
       onError('描画レイヤーを初期化できませんでした。')
       return
     }
+    recordUndoSnapshot(activeLayer)
     context.beginPath()
     context.moveTo(point.x, point.y)
     context.lineCap = 'round'
@@ -374,6 +426,7 @@ export function DrawingWorkspace({
     const targetAlpha = reference.data[targetOffset + 3] ?? 255
     const fillRed = toneToGray(tone)
     const layerImage = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    recordUndoSnapshot(activeLayer)
     const queue: number[] = [targetY * CANVAS_WIDTH + targetX]
     const visited = new Uint8Array(CANVAS_WIDTH * CANVAS_HEIGHT)
 
@@ -414,6 +467,7 @@ export function DrawingWorkspace({
     const canvas = layerCanvasRef.current[activeLayer]
     const context = canvas?.getContext('2d')
     if (!context || isSending) return
+    recordUndoSnapshot(activeLayer)
     context.clearRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
     redrawCanvas()
   }
@@ -461,6 +515,56 @@ export function DrawingWorkspace({
   useEffect(() => {
     deliverDrawingRef.current = deliverDrawing
   })
+
+  useEffect(() => {
+    undoRef.current = undo
+    redoRef.current = redo
+  })
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const target = event.target
+      if (
+        target instanceof HTMLElement &&
+        (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName))
+      ) {
+        return
+      }
+
+      const key = event.key.toLowerCase()
+      if (event.ctrlKey || event.metaKey) {
+        if (key === 'z') {
+          event.preventDefault()
+          if (event.shiftKey) redoRef.current?.()
+          else undoRef.current?.()
+        } else if (key === 'y') {
+          event.preventDefault()
+          redoRef.current?.()
+        }
+        return
+      }
+      if (isSending) return
+      if (key === 'b') {
+        setEraserEnabled(false)
+        eraserEnabledRef.current = false
+        setTool('pen')
+        toolRef.current = 'pen'
+      } else if (key === 'g' || key === 'f') {
+        setEraserEnabled(false)
+        eraserEnabledRef.current = false
+        setTool('bucket')
+        toolRef.current = 'bucket'
+      } else if (key === 'e') {
+        const enabled = !eraserEnabledRef.current
+        eraserEnabledRef.current = enabled
+        setEraserEnabled(enabled)
+        setTool('pen')
+        toolRef.current = 'pen'
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown)
+    return () => window.removeEventListener('keydown', handleKeyDown)
+  }, [isSending])
 
   useEffect(() => {
     if (
@@ -540,6 +644,7 @@ export function DrawingWorkspace({
           onPointerMove={handlePointerMove}
           onPointerUp={handlePointerEnd}
           onPointerCancel={handlePointerEnd}
+          onContextMenu={(event) => event.preventDefault()}
         />
         <LayerPanel
           layers={layers}

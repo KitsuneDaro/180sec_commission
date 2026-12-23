@@ -30,6 +30,7 @@ export const useWebSocketSession = () => {
   const [nextBatchAt, setNextBatchAt] = useState<number | null>(null)
   const [serverTimeOffset, setServerTimeOffset] = useState(0)
   const [deliveredImage, setDeliveredImage] = useState<Uint8Array | null>(null)
+  const [lastDeliveredImage, setLastDeliveredImage] = useState<Uint8Array | null>(null)
   const [deliveryErrorVersion, setDeliveryErrorVersion] = useState(0)
   const webSocketRef = useRef<WebSocket | null>(null)
   const activeMatchRef = useRef<MatchMessage | null>(null)
@@ -40,6 +41,7 @@ export const useWebSocketSession = () => {
   const p2pDeliveryStartedMatchIdRef = useRef<string | null>(null)
   const p2pDeliveryStartRequestedMatchIdRef = useRef<string | null>(null)
   const pendingDeliveryFrameRef = useRef<Uint8Array | null>(null)
+  const activeDeliveryFrameRef = useRef<Uint8Array | null>(null)
   const pendingIceCandidatesRef = useRef<RTCIceCandidateInit[]>([])
   const signalQueueRef = useRef(Promise.resolve())
   const peerConnectionTimerRef = useRef<number | undefined>(undefined)
@@ -158,7 +160,9 @@ export const useWebSocketSession = () => {
       return
     }
     try {
-      setDeliveredImage(decodeImageFrame(new Uint8Array(data)))
+      const image = decodeImageFrame(new Uint8Array(data))
+      setDeliveredImage(image)
+      setLastDeliveredImage(image)
       if (!sendControlMessage({ type: 'p2p_delivery_received', matchId })) {
         setNotice('画像は受信しましたが、納品確認をサーバーへ送信できませんでした。')
       }
@@ -217,6 +221,7 @@ export const useWebSocketSession = () => {
     p2pDeliveryStartedMatchIdRef.current = null
     p2pDeliveryStartRequestedMatchIdRef.current = null
     pendingDeliveryFrameRef.current = null
+    activeDeliveryFrameRef.current = null
     signalQueueRef.current = Promise.resolve()
     setNotice('P2P接続を開始しています。')
 
@@ -430,7 +435,9 @@ export const useWebSocketSession = () => {
             const frame = event.data instanceof ArrayBuffer
               ? new Uint8Array(event.data)
               : new Uint8Array(await event.data.arrayBuffer())
-            setDeliveredImage(decodeImageFrame(frame))
+            const image = decodeImageFrame(frame)
+            setDeliveredImage(image)
+            setLastDeliveredImage(image)
           } catch {
             setNotice('納品画像を読み取れませんでした。')
           }
@@ -528,9 +535,18 @@ export const useWebSocketSession = () => {
             setNotice('相手との接続が終了しました。もう一度参加できます。')
             break
           case 'delivered':
+            if (
+              activeMatchRef.current?.role === 'painter' &&
+              activeDeliveryFrameRef.current
+            ) {
+              const image = decodeImageFrame(activeDeliveryFrameRef.current)
+              setLastDeliveredImage(image)
+              setDeliveredImage(image)
+            }
             closePeerConnection()
             activeMatchRef.current = null
             pendingDeliveryFrameRef.current = null
+            activeDeliveryFrameRef.current = null
             setMatch(null)
             setIsQueued(false)
             setNotice('納品が完了しました。')
@@ -610,6 +626,7 @@ export const useWebSocketSession = () => {
     }
 
     pendingDeliveryFrameRef.current = frame.slice()
+    activeDeliveryFrameRef.current = frame.slice()
     if (relayFallbackMatchIdRef.current === currentMatch.matchId) {
       sendPendingRelayFrame()
       return pendingDeliveryFrameRef.current === null
@@ -629,6 +646,7 @@ export const useWebSocketSession = () => {
     match,
     notice,
     deliveredImage,
+    lastDeliveredImage,
     nextBatchAt,
     serverTimeOffset,
     deliveryErrorVersion,

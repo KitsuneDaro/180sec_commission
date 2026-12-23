@@ -17,6 +17,7 @@ type SessionScreenProps = {
   matchCountdown: number | null
   deliveryErrorVersion: number
   deliveredImage: Uint8Array | null
+  lastDeliveredImage: Uint8Array | null
   isQueued: boolean
   requestText: string
   characterCount: number
@@ -39,6 +40,7 @@ export function SessionScreen({
   matchCountdown,
   deliveryErrorVersion,
   deliveredImage,
+  lastDeliveredImage,
   isQueued,
   requestText,
   characterCount,
@@ -53,9 +55,10 @@ export function SessionScreen({
 }: SessionScreenProps) {
   const isPainterDrawing = role === 'painter' && match?.role === 'painter'
   const isRequesterReceived = role === 'requester' && deliveredImage !== null && match === null
+  const isPainterCompleted = role === 'painter' && deliveredImage !== null && match === null && !isQueued
   return (
     <section
-      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}${isRequesterReceived ? ' is-received' : ''}`}
+      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}${isRequesterReceived ? ' is-received' : ''}${isPainterCompleted ? ' is-completed' : ''}`}
       aria-labelledby="page-title"
     >
       <div className="session-heading">
@@ -93,10 +96,37 @@ export function SessionScreen({
           <MatchPanel match={match} matchCountdown={matchCountdown} />
         )
       ) : isQueued ? (
-        <WaitingPanel role={role} onLeaveQueue={onLeaveQueue} />
+        <>
+          {lastDeliveredImage && (
+            <ReceivedDrawing
+              image={lastDeliveredImage}
+              title="前回の作品"
+              compact
+            />
+          )}
+          <div className={`queue-content${role === 'requester' ? ' requester-queue' : ''}`}>
+            <WaitingPanel role={role} onLeaveQueue={onLeaveQueue} />
+            {role === 'requester' && (
+              <RequestForm
+                requestText={requestText}
+                characterCount={characterCount}
+                canJoin={canJoinRequester}
+                isQueued
+                onRequestTextChange={onRequestTextChange}
+                onSubmit={onRequestSubmit}
+              />
+            )}
+          </div>
+        </>
       ) : role === 'requester' ? (
         <>
-          {deliveredImage && <ReceivedDrawing image={deliveredImage} />}
+          {lastDeliveredImage && (
+            <ReceivedDrawing
+              image={lastDeliveredImage}
+              title={deliveredImage ? '絵が届きました' : '前回の作品'}
+              celebration={deliveredImage !== null}
+            />
+          )}
           <RequestForm
             requestText={requestText}
             characterCount={characterCount}
@@ -106,10 +136,19 @@ export function SessionScreen({
           />
         </>
       ) : (
-        <PainterReady
-          connectionStatus={connectionStatus}
-          onJoin={onJoinPainter}
-        />
+        <>
+          {lastDeliveredImage && (
+            <ReceivedDrawing
+              image={lastDeliveredImage}
+              title={deliveredImage ? '納品しました' : '前回の作品'}
+              celebration={deliveredImage !== null}
+            />
+          )}
+          <PainterReady
+            connectionStatus={connectionStatus}
+            onJoin={onJoinPainter}
+          />
+        </>
       )}
 
       {!isQueued && !match && (

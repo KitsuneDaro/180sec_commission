@@ -436,6 +436,7 @@ test('requesters and painters are matched once with role-specific payloads', asy
     type: 'error',
     code: 'invalid_state',
   })
+  requester.send(JSON.stringify({ type: 'update_requester', text: '青い鳥を描いてください' }))
   painter.send(JSON.stringify({ type: 'join_painter' }))
 
   const [requesterMatch, painterMatch] = await Promise.all([
@@ -446,7 +447,7 @@ test('requesters and painters are matched once with role-specific payloads', asy
   assert.equal(requesterMatch.role, 'requester')
   assert.equal(Object.hasOwn(requesterMatch, 'text'), false)
   assert.equal(painterMatch.role, 'painter')
-  assert.equal(painterMatch.text, 'ねこを描いてください')
+  assert.equal(painterMatch.text, '青い鳥を描いてください')
   assert.equal(requesterMatch.matchId, painterMatch.matchId)
   assert.equal(requesterMatch.endsAt, painterMatch.endsAt)
   assert.equal(requesterMatch.endsAt, 5_001)

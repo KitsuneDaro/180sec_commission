@@ -51,8 +51,8 @@
 }
 
 .session-screen.is-drawing .drawing-layout .drawing-canvas {
-  max-height: min(512px, calc(100svh - 410px));
-  width: min(100%, 512px, calc(100svh - 410px));
+  max-height: min(600px, calc(100svh - 465px));
+  width: min(100%, 600px, calc(100svh - 465px));
   justify-self: center;
 }
 
@@ -198,7 +198,7 @@
 .drawing-layout {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, min(512px, calc(100svh - 500px))) minmax(170px, 1fr);
+  grid-template-columns: minmax(0, min(600px, calc(100svh - 450px))) minmax(112px, 0.6fr);
   align-items: start;
   justify-content: center;
   gap: 12px;
@@ -210,12 +210,13 @@
 
 .layer-panel {
   display: grid;
+  width: min(100%, 132px);
   gap: 6px;
 }
 
 .layer-row {
   display: grid;
-  grid-template-columns: minmax(82px, 1fr) 34px;
+  grid-template-columns: minmax(0, 1fr) 30px;
   align-items: center;
   gap: 4px;
   padding: 5px;
@@ -258,7 +259,7 @@
 .drawing-canvas,
 .received-canvas {
   display: block;
-  width: min(100%, 512px);
+  width: min(100%, 600px);
   height: auto;
   aspect-ratio: 1;
   box-sizing: border-box;
@@ -277,13 +278,144 @@
 }
 
 .received-drawing {
+  position: relative;
   justify-items: start;
-  padding: 18px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.42);
 }
 
-.session-screen.is-received .received-drawing {
+.received-artwork {
+  position: relative;
+  min-width: 0;
+}
+
+.received-artwork-actions {
+  position: absolute;
+  z-index: 2;
+  top: 6px;
+  right: 6px;
+  display: flex;
+  gap: 5px;
+}
+
+.image-action-button {
+  min-height: 32px;
+  padding: 0 8px;
+  border: 1px solid rgba(41, 46, 39, 0.24);
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  font: inherit;
+  font-size: 10px;
+  cursor: pointer;
+}
+
+.image-action-button:hover {
+  border-color: var(--ink);
+}
+
+.received-drawing-caption {
+  display: grid;
+  gap: 5px;
+}
+
+.received-drawing-caption h2 {
+  margin: 0;
+  font-family: var(--display);
+  font-size: 20px;
+  font-weight: 500;
+}
+
+.image-action-message {
+  min-height: 1em;
+  margin: 0;
+  color: var(--muted);
+  font-size: 10px;
+}
+
+.received-drawing.is-compact {
+  width: min(100%, 460px);
+  justify-self: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.received-drawing.is-compact .received-canvas {
+  width: min(18svh, 140px);
+}
+
+.received-drawing.is-compact .received-drawing-caption h2 {
+  font-size: 14px;
+}
+
+.received-drawing.is-compact .image-action-button {
+  min-height: 26px;
+  padding-inline: 5px;
+  font-size: 9px;
+}
+
+.received-drawing.is-celebrating .received-artwork {
+  isolation: isolate;
+}
+
+.delivery-confetti {
+  position: absolute;
+  z-index: 1;
+  inset: -10px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.confetti-piece {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 7px;
+  height: 12px;
+  background: var(--coral);
+  animation: celebrate-burst 900ms ease-out both;
+}
+
+.confetti-piece.piece-1 { background: var(--green); }
+.confetti-piece.piece-2 { background: #e2b64f; }
+.confetti-piece.piece-3 { background: #7d9ecc; }
+.confetti-piece.piece-4 { background: #b98ac5; }
+.confetti-piece.piece-5 { background: #e58b72; }
+.confetti-piece.piece-6 { background: #84b9a2; }
+
+.confetti-piece:nth-child(1) { --confetti-x: -190px; --confetti-y: -130px; }
+.confetti-piece:nth-child(2) { --confetti-x: 190px; --confetti-y: -135px; }
+.confetti-piece:nth-child(3) { --confetti-x: -220px; --confetti-y: -30px; }
+.confetti-piece:nth-child(4) { --confetti-x: 220px; --confetti-y: -20px; }
+.confetti-piece:nth-child(5) { --confetti-x: -210px; --confetti-y: 100px; }
+.confetti-piece:nth-child(6) { --confetti-x: 210px; --confetti-y: 110px; }
+.confetti-piece:nth-child(7) { --confetti-x: -150px; --confetti-y: 160px; }
+.confetti-piece:nth-child(8) { --confetti-x: 150px; --confetti-y: 165px; }
+.confetti-piece:nth-child(9) { --confetti-x: -250px; --confetti-y: 65px; }
+.confetti-piece:nth-child(10) { --confetti-x: 250px; --confetti-y: 70px; }
+.confetti-piece:nth-child(11) { --confetti-x: -125px; --confetti-y: -170px; }
+.confetti-piece:nth-child(12) { --confetti-x: 125px; --confetti-y: -175px; }
+.confetti-piece:nth-child(13) { --confetti-x: -175px; --confetti-y: 135px; }
+.confetti-piece:nth-child(14) { --confetti-x: 175px; --confetti-y: 140px; }
+
+@keyframes celebrate-burst {
+  from {
+    opacity: 1;
+    transform: translate(-50%, -50%) rotate(0);
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--confetti-x), var(--confetti-y)) rotate(540deg);
+  }
+}
+
+.session-screen.is-received .received-drawing,
+.session-screen.is-completed .received-drawing {
   width: 100%;
   min-height: 0;
   box-sizing: border-box;
@@ -294,13 +426,15 @@
   padding: 8px 12px;
 }
 
-.session-screen.is-received .received-drawing h2 {
+.session-screen.is-received .received-drawing h2,
+.session-screen.is-completed .received-drawing h2 {
   font-size: 16px;
 }
 
-.session-screen.is-received .received-canvas {
-  width: min(22svh, 180px);
-  max-height: 22svh;
+.session-screen.is-received .received-canvas,
+.session-screen.is-completed .received-canvas {
+  width: min(38svh, 320px, calc(100vw - 130px));
+  max-height: 38svh;
 }
 
 .session-screen.is-received .request-form {
@@ -320,15 +454,28 @@
   margin-top: 0;
 }
 
-.session-screen.is-received .back-button {
+.session-screen.is-received .back-button,
+.session-screen.is-completed .back-button {
   min-height: 40px;
   margin-top: 0;
 }
 
-.received-drawing h2 {
-  margin: 0;
-  font-family: var(--display);
-  font-size: 20px;
-  font-weight: 500;
+.session-screen.is-received .received-drawing-caption h2,
+.session-screen.is-completed .received-drawing-caption h2 {
+  font-size: 17px;
+}
+
+.session-screen.is-completed .painter-ready {
+  min-height: 0;
+  margin-top: 0;
+  padding-block: 8px;
+}
+
+.session-screen.is-completed .painter-ready .ready-mark {
+  display: none;
+}
+
+.session-screen.is-completed .back-button {
+  margin-top: 0;
 }
 

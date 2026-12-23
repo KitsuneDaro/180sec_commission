@@ -5,6 +5,7 @@ type RequestFormProps = {
   requestText: string
   characterCount: number
   canJoin: boolean
+  isQueued?: boolean
   onRequestTextChange: (text: string) => void
   onSubmit: (event: FormEvent<HTMLFormElement>) => void
 }
@@ -13,6 +14,7 @@ export function RequestForm({
   requestText,
   characterCount,
   canJoin,
+  isQueued = false,
   onRequestTextChange,
   onSubmit,
 }: RequestFormProps) {
@@ -32,7 +34,7 @@ export function RequestForm({
         <span>{characterCount} / {REQUEST_TEXT_MAX_LENGTH}</span>
       </div>
       <button className="continue-button" type="submit" disabled={!canJoin}>
-        抽選に参加 <span aria-hidden="true">→</span>
+        {isQueued ? '依頼を再送信' : '抽選に参加'} <span aria-hidden="true">→</span>
       </button>
     </form>
   )

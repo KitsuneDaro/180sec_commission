@@ -17,7 +17,11 @@ export function LayerPanel({
 }: LayerPanelProps) {
   return (
     <div className="layer-panel" role="group" aria-label="レイヤー">
-      {layers.map((layer, index) => (
+      {layers.map((_, displayIndex) => {
+        const index = layers.length - displayIndex - 1
+        const layer = layers[index]
+        if (!layer) return null
+        return (
         <div className={`layer-row${activeLayer === index ? ' is-active' : ''}`} key={layer.name}>
           <button
             type="button"
@@ -38,7 +42,8 @@ export function LayerPanel({
             {layer.visibility === 'visible' ? '●' : layer.visibility === 'draft' ? '◐' : '○'}
           </button>
         </div>
-      ))}
+        )
+      })}
     </div>
   )
 }

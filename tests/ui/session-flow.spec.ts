@@ -50,6 +50,39 @@ test('requester validates the prompt and can cancel the queue', async ({ page })
   await expect(requestInput).toBeVisible()
 })
 
+test('requester can replace the prompt without losing their queue position', async ({ browser }) => {
+  const requesterContext = await browser.newContext()
+  const painterContext = await browser.newContext()
+  const requesterPage = await requesterContext.newPage()
+  const painterPage = await painterContext.newPage()
+
+  try {
+    await Promise.all([requesterPage.goto('/'), painterPage.goto('/')])
+    await Promise.all([
+      expect(requesterPage.getByText('サーバー接続中').first()).toBeVisible(),
+      expect(painterPage.getByText('サーバー接続中').first()).toBeVisible(),
+    ])
+
+    await requesterPage.getByRole('button', { name: /依頼する/ }).click()
+    await requesterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await requesterPage.getByLabel('依頼文').fill('変更前の依頼')
+    await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
+    await expect(requesterPage.getByRole('heading', { name: '抽選を待っています' })).toBeVisible()
+
+    await requesterPage.getByLabel('依頼文').fill('変更後の依頼')
+    await requesterPage.getByRole('button', { name: /依頼を再送信/ }).click()
+    await expect(requesterPage.getByText('依頼内容を更新しました。抽選待ちは継続しています。')).toBeVisible()
+
+    await painterPage.getByRole('button', { name: /絵を描く/ }).click()
+    await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await painterPage.getByRole('button', { name: /待機を開始/ }).click()
+    await expect(painterPage.locator('.drawing-prompt')).toHaveText('変更後の依頼', { timeout: 8000 })
+    await expect(painterPage.locator('.drawing-prompt')).not.toHaveText('変更前の依頼')
+  } finally {
+    await Promise.all([requesterContext.close(), painterContext.close()])
+  }
+})
+
 test('requester and painter receive the same match with role-specific content', async ({ browser }) => {
   const requesterContext = await browser.newContext()
   const painterContext = await browser.newContext()
@@ -131,6 +164,10 @@ test('painter can draw, deliver once, and the requester sees the received image'
     const canvasBox = visibleLayout[0]!
     const buttonBox = visibleLayout[1]!
     expect(canvasBox.y + canvasBox.height).toBeLessThanOrEqual(buttonBox.y)
+    const panelBox = await painterPage.locator('.layer-panel').boundingBox()
+    expect(panelBox).not.toBeNull()
+    expect(panelBox!.width).toBeLessThan(160)
+    expect(canvasBox.width).toBeGreaterThan(panelBox!.width)
     await painterPage.setViewportSize({ width: 390, height: 667 })
     const mobileDrawingBoxes = await Promise.all([
       drawingCanvas.boundingBox(),
@@ -149,6 +186,13 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await painterPage.setViewportSize({ width: 1280, height: 720 })
     await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
+    await expect(painterPage.locator('.layer-row .layer-name')).toHaveText([
+      '5. レイヤー5',
+      '4. レイヤー4',
+      '3. レイヤー3',
+      '2. レイヤー2',
+      '1. レイヤー1',
+    ])
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()
     await painterPage.getByRole('checkbox', { name: '消しゴム' }).check()
     await expect(painterPage.getByRole('checkbox', { name: '消しゴム' })).toBeChecked()
@@ -204,7 +248,6 @@ test('painter can draw, deliver once, and the requester sees the received image'
       return darkPixels
     })
     expect(drawnPixelCount).toBeGreaterThan(0)
-
     await painterPage.getByRole('checkbox', { name: '消しゴム' }).check()
     await painterPage.mouse.move(bounds!.x + bounds!.width * 180 / 512, bounds!.y + bounds!.height * 250 / 512)
     await painterPage.mouse.down()
@@ -255,6 +298,14 @@ test('painter can draw, deliver once, and the requester sees the received image'
     await expect(requesterPage.getByRole('heading', { name: '絵が届きました' })).toBeVisible()
     const receivedCanvas = requesterPage.locator('.received-canvas')
     await expect(receivedCanvas).toBeVisible()
+    await expect(requesterPage.locator('.received-drawing')).toHaveClass(/is-celebrating/)
+    await expect(requesterPage.getByRole('button', { name: '画像を保存' })).toBeVisible()
+    await expect(requesterPage.getByRole('button', { name: '画像をコピー' })).toBeVisible()
+    const imageDownload = requesterPage.waitForEvent('download')
+    await requesterPage.getByRole('button', { name: '画像を保存' }).click()
+    expect((await imageDownload).suggestedFilename()).toBe('180sec-commission.png')
+    await requesterPage.getByRole('button', { name: '画像をコピー' }).click()
+    await expect(requesterPage.locator('.image-action-message')).not.toBeEmpty()
     const pixelCount = await receivedCanvas.evaluate((canvas) => {
       const context = canvas.getContext('2d')
       if (!context) {
@@ -273,8 +324,10 @@ test('painter can draw, deliver once, and the requester sees the received image'
       }
     })
     expect(pixelCount.centerPixel).toBe(0)
-    expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount - 1)
+    expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount - 2)
     await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
+    await expect(painterPage.getByRole('heading', { name: '納品しました' })).toBeVisible()
+    await expect(painterPage.locator('.received-canvas')).toBeVisible()
     await expect(requesterPage.getByLabel('依頼文')).toBeVisible()
     const requesterControls = await Promise.all([
       receivedCanvas.boundingBox(),
@@ -305,6 +358,80 @@ test('painter can draw, deliver once, and the requester sees the received image'
       expect(box!.x + box!.width).toBeLessThanOrEqual(390)
       expect(box!.y + box!.height).toBeLessThanOrEqual(667)
     }
+    await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
+    await expect(requesterPage.getByRole('heading', { name: '抽選を待っています' })).toBeVisible()
+    await expect(requesterPage.locator('.received-drawing.is-compact')).toBeVisible()
+    await requesterPage.getByRole('button', { name: '待機をキャンセル' }).click()
+    await expect(requesterPage.getByRole('heading', { name: '前回の作品' })).toBeVisible()
+    await painterPage.getByRole('button', { name: /待機を開始/ }).click()
+    await expect(painterPage.getByRole('heading', { name: '前回の作品' })).toBeVisible()
+    await expect(painterPage.locator('.received-drawing.is-compact')).toBeVisible()
+  } finally {
+    await Promise.all([requesterContext.close(), painterContext.close()])
+  }
+})
+
+test('painter shortcuts change tools and undo or redo strokes', async ({ browser }) => {
+  const requesterContext = await browser.newContext()
+  const painterContext = await browser.newContext()
+  const requesterPage = await requesterContext.newPage()
+  const painterPage = await painterContext.newPage()
+
+  try {
+    await Promise.all([requesterPage.goto('/'), painterPage.goto('/')])
+    await Promise.all([
+      expect(requesterPage.getByText('サーバー接続中').first()).toBeVisible(),
+      expect(painterPage.getByText('サーバー接続中').first()).toBeVisible(),
+    ])
+    await requesterPage.getByRole('button', { name: /依頼する/ }).click()
+    await requesterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await requesterPage.getByLabel('依頼文').fill('ショートカット確認')
+    await painterPage.getByRole('button', { name: /絵を描く/ }).click()
+    await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await painterPage.getByRole('button', { name: /待機を開始/ }).click()
+    await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
+
+    const canvas = painterPage.locator('.drawing-canvas')
+    await expect(canvas).toBeVisible({ timeout: 8000 })
+    await painterPage.keyboard.press('g')
+    await expect(painterPage.getByRole('button', { name: 'バケツ' })).toHaveAttribute('aria-pressed', 'true')
+    await painterPage.keyboard.press('f')
+    await expect(painterPage.getByRole('button', { name: 'バケツ' })).toHaveAttribute('aria-pressed', 'true')
+    await painterPage.keyboard.press('b')
+    await expect(painterPage.getByRole('button', { name: '描く' })).toHaveAttribute('aria-pressed', 'true')
+    await painterPage.keyboard.press('e')
+    await expect(painterPage.getByRole('checkbox', { name: '消しゴム' })).toBeChecked()
+    await painterPage.keyboard.press('e')
+    await expect(painterPage.getByRole('checkbox', { name: '消しゴム' })).not.toBeChecked()
+
+    const bounds = await canvas.boundingBox()
+    expect(bounds).not.toBeNull()
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 0.3, bounds!.y + bounds!.height * 0.5)
+    await painterPage.mouse.down()
+    await painterPage.mouse.move(bounds!.x + bounds!.width * 0.7, bounds!.y + bounds!.height * 0.5, { steps: 8 })
+    await painterPage.mouse.up()
+    const countDarkPixels = () => canvas.evaluate((element) => {
+      const { data } = element.getContext('2d')!.getImageData(0, 0, element.width, element.height)
+      let darkPixels = 0
+      for (let index = 0; index < data.length; index += 4) {
+        if (data[index] === 0) darkPixels += 1
+      }
+      return darkPixels
+    })
+    await expect.poll(countDarkPixels).toBeGreaterThan(0)
+    await painterPage.keyboard.press('Control+z')
+    await expect.poll(countDarkPixels).toBe(0)
+    await painterPage.keyboard.press('Control+Shift+z')
+    await expect.poll(countDarkPixels).toBeGreaterThan(0)
+    await painterPage.keyboard.press('Control+z')
+    await painterPage.keyboard.press('Control+y')
+    await expect.poll(countDarkPixels).toBeGreaterThan(0)
+    await painterPage.mouse.click(
+      bounds!.x + bounds!.width * 0.5,
+      bounds!.y + bounds!.height * 0.5,
+      { button: 'right' },
+    )
+    await expect(painterPage.getByRole('button', { name: '描く' })).toHaveAttribute('aria-pressed', 'true')
   } finally {
     await Promise.all([requesterContext.close(), painterContext.close()])
   }

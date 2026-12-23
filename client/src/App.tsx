@@ -20,6 +20,7 @@ function App() {
     match,
     notice,
     deliveredImage,
+    lastDeliveredImage,
     deliveryErrorVersion,
     nextBatchAt,
     serverTimeOffset,
@@ -42,15 +43,19 @@ function App() {
       return
     }
 
-    if (sendClientMessage({ type: 'join_requester', text: requestText })) {
-      clearDeliveredImage()
+    const message = isQueued
+      ? { type: 'update_requester' as const, text: requestText }
+      : { type: 'join_requester' as const, text: requestText }
+    if (sendClientMessage(message)) {
+      if (!isQueued) clearDeliveredImage()
       setIsQueued(true)
-      setNotice('')
+      setNotice(isQueued ? '依頼内容を更新しました。抽選待ちは継続しています。' : '')
     }
   }
 
   const joinPainterPool = () => {
     if (sendClientMessage({ type: 'join_painter' })) {
+      clearDeliveredImage()
       setIsQueued(true)
       setNotice('')
     }
@@ -102,6 +107,7 @@ function App() {
             matchCountdown={matchCountdown ?? DRAWING_DURATION_MS}
             deliveryErrorVersion={deliveryErrorVersion}
             deliveredImage={deliveredImage}
+            lastDeliveredImage={lastDeliveredImage}
             isQueued={isQueued}
             requestText={requestText}
             characterCount={characterCount}

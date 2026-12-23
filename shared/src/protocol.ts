@@ -18,6 +18,7 @@ export type ImageEncoding = (typeof IMAGE_ENCODING)[keyof typeof IMAGE_ENCODING]
 
 export type ClientMessage =
   | { type: 'join_requester'; text: string }
+  | { type: 'update_requester'; text: string }
   | { type: 'join_painter' }
   | { type: 'leave_queue' }
   | { type: 'ping' }

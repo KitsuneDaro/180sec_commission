@@ -118,7 +118,8 @@
   display: none;
 }
 
-.session-screen.is-received {
+.session-screen.is-received,
+.session-screen.is-completed {
   width: min(100%, 760px);
   max-height: 100%;
   min-height: 0;
@@ -131,7 +132,29 @@
 
 .session-screen.is-received .session-heading,
 .session-screen.is-received .session-status,
-.session-screen.is-received .session-notice {
+.session-screen.is-received .session-notice,
+.session-screen.is-completed .session-heading,
+.session-screen.is-completed .session-status,
+.session-screen.is-completed .session-notice {
   display: none;
+}
+
+.queue-content {
+  width: 100%;
+}
+
+.requester-queue {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(250px, 0.85fr);
+  align-items: start;
+  gap: 18px;
+}
+
+.requester-queue .request-form {
+  margin-top: 24px;
+}
+
+.requester-queue .request-form textarea {
+  min-height: 96px;
 }
 

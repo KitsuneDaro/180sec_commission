@@ -136,8 +136,8 @@
   }
 
   .session-screen.is-drawing .drawing-layout .drawing-canvas {
-    max-height: min(512px, max(72px, calc(100svh - 552px)), calc(100vw - 24px));
-    width: min(100%, 512px, max(72px, calc(100svh - 552px)), calc(100vw - 24px));
+    max-height: min(600px, max(72px, calc(100svh - 552px)), calc(100vw - 24px));
+    width: min(100%, 600px, max(72px, calc(100svh - 552px)), calc(100vw - 24px));
   }
 
   .session-screen.is-drawing .drawing-layout .layer-panel {
@@ -145,6 +145,10 @@
     width: 100%;
     grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 4px;
+  }
+
+  .session-screen.is-drawing .drawing-layout .drawing-canvas {
+    width: min(100%, 600px, max(72px, calc(100svh - 552px)), calc(100vw - 24px));
   }
 
   .session-screen.is-drawing .layer-row {
@@ -165,11 +169,13 @@
     min-height: 26px;
   }
 
-  .session-screen.is-received .received-drawing {
+  .session-screen.is-received .received-drawing,
+  .session-screen.is-completed .received-drawing {
     grid-template-columns: auto minmax(0, 1fr);
   }
 
-  .session-screen.is-received .received-canvas {
+  .session-screen.is-received .received-canvas,
+  .session-screen.is-completed .received-canvas {
     width: min(20svh, 140px);
     max-height: 20svh;
   }
@@ -182,6 +188,24 @@
     width: 100%;
     box-sizing: border-box;
     padding: 14px;
+  }
+
+  .requester-queue {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+
+  .requester-queue .request-form {
+    margin-top: 4px;
+  }
+
+  .session-screen.is-received .received-drawing {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .session-screen.is-received .received-canvas {
+    width: min(38svh, 260px, calc(100vw - 130px));
+    max-height: 38svh;
   }
 
   .footer-bar {

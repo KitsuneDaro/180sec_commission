@@ -85,9 +85,10 @@ export const validateClientMessage = (
   if (!isRecord(value) || typeof value.type !== 'string') return { error: 'invalid_message' }
   switch (value.type) {
     case 'join_requester':
+    case 'update_requester':
       if (!hasExactKeys(value, ['type', 'text']) || typeof value.text !== 'string') return { error: 'invalid_message' }
       if (value.text.trim().length === 0 || Array.from(value.text).length > REQUEST_TEXT_MAX_LENGTH) return { error: 'invalid_request' }
-      return { message: { type: 'join_requester', text: value.text } }
+      return { message: { type: value.type, text: value.text } }
     case 'join_painter':
     case 'leave_queue':
     case 'ping':

@@ -168,6 +168,9 @@ export const createApplicationServer = (
         case 'join_requester':
           if (!matchmaker.joinRequester(peer, message.text)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
+        case 'update_requester':
+          if (!matchmaker.updateRequester(peer, message.text)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          break
         case 'join_painter':
           if (!matchmaker.joinPainter(peer)) sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
           break
