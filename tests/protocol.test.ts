@@ -21,7 +21,7 @@ import {
 } from '../client/src/utils/imageCodec.js'
 
 test('shared protocol constants match the specification', () => {
-  assert.equal(REQUEST_TEXT_MAX_LENGTH, 100)
+  assert.equal(REQUEST_TEXT_MAX_LENGTH, 30)
   assert.equal(MATCH_INTERVAL_MS, 30_000)
   assert.equal(DRAWING_DURATION_MS, 180_000)
   assert.deepEqual([CANVAS_WIDTH, CANVAS_HEIGHT, RAW_IMAGE_BYTES], [512, 512, 32768])

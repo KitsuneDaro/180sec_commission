@@ -27,7 +27,7 @@ intervalMs = 30,000
 ### requester
 
 1. client は `{ type: "join_requester", text }` を送る。
-2. WebSocket 層が本文を検証する。空白だけの本文と、Unicode code point 数で100文字を超える本文は拒否する。
+2. WebSocket 層が本文を検証する。空白だけの本文と、Unicode code point 数で30文字を超える本文は拒否する。
 3. 接続が queue/pool/match のいずれにも所属しておらず、接続中であれば requester queue に登録する。
 
 ### painter

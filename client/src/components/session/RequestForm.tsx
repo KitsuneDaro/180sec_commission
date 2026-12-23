@@ -30,7 +30,7 @@ export function RequestForm({
         aria-describedby="request-meta"
       />
       <div className={`request-meta${characterCount > REQUEST_TEXT_MAX_LENGTH ? ' is-over-limit' : ''}`} id="request-meta">
-        <span>100文字以内</span>
+        <span>30文字以内</span>
         <span>{characterCount} / {REQUEST_TEXT_MAX_LENGTH}</span>
       </div>
       <button className="continue-button" type="submit" disabled={!canJoin}>

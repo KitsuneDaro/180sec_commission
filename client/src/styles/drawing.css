@@ -51,8 +51,8 @@
 }
 
 .session-screen.is-drawing .drawing-layout .drawing-canvas {
-  max-height: min(600px, calc(100svh - 465px));
-  width: min(100%, 600px, calc(100svh - 465px));
+  max-height: min(600px, calc(100svh - 420px));
+  width: min(100%, 600px, calc(100svh - 420px));
   justify-self: center;
 }
 
@@ -89,8 +89,9 @@
 }
 
 .session-screen.is-drawing .eraser-toggle {
-  min-height: 40px;
-  padding-inline: 9px;
+  min-height: 22px;
+  height: 22px;
+  padding: 3px 9px;
 }
 
 .session-screen.is-drawing .drawing-options {
@@ -145,10 +146,12 @@
 .drawing-tools .eraser-toggle,
 .drawing-deliver-tool {
   width: 82px;
-  min-height: 40px;
+  min-height: 22px;
+  height: 22px;
   box-sizing: border-box;
   justify-content: center;
-  padding-inline: 10px;
+  padding: 3px 10px;
+  line-height: 16px;
   font-size: 12px;
   text-align: center;
 }
@@ -245,7 +248,7 @@
 .drawing-layout {
   display: grid;
   width: 100%;
-  grid-template-columns: minmax(0, min(600px, calc(100svh - 450px))) minmax(112px, 0.6fr);
+  grid-template-columns: minmax(0, min(600px, calc(100svh - 420px))) minmax(112px, 0.6fr);
   align-items: start;
   justify-content: center;
   gap: 12px;

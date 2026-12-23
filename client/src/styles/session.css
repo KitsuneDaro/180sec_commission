@@ -155,7 +155,7 @@
 }
 
 .waiting-panel p:last-child {
-  margin-top: 4px;
+  margin: 2px 0 0;
   color: var(--muted);
   font-size: 11px;
 }

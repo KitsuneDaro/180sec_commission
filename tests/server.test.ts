@@ -173,7 +173,7 @@ test('malformed messages and invalid request text return protocol errors', async
     code: 'invalid_message',
   })
 
-  webSocket.send(JSON.stringify({ type: 'join_requester', text: 'a'.repeat(101) }))
+  webSocket.send(JSON.stringify({ type: 'join_requester', text: 'a'.repeat(31) }))
   assert.deepEqual(await nextMessage(webSocket), {
     type: 'error',
     code: 'invalid_request',

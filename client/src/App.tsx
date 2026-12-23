@@ -27,6 +27,7 @@ function App() {
     setIsQueued,
     setNotice,
     clearDeliveredImage,
+    clearDeliveryImages,
     sendClientMessage,
     sendBinaryFrame,
   } = useWebSocketSession()
@@ -75,6 +76,8 @@ function App() {
   }
 
   const backToRoleSelection = () => {
+    clearDeliveryImages()
+    setIsQueued(false)
     setActiveRole(null)
     setNotice('')
   }

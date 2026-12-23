@@ -168,8 +168,7 @@
   overflow: hidden;
 }
 
-.session-screen.is-requester-queued .session-heading,
-.session-screen.is-requester-queued .session-status {
+.session-screen.is-requester-queued .session-heading {
   display: none;
 }
 

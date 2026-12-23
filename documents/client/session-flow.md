@@ -18,7 +18,7 @@
 
 ## 依頼側
 
-1. 依頼文を入力する。空白だけの本文と100 Unicode code point 超過は送信できない。
+1. 依頼文を入力する。空白だけの本文と30 Unicode code point 超過は送信できない。
 2. 接続中に `join_requester` を一度送ると待機表示になり、キャンセル操作で `leave_queue` を送る。
 3. `matched` 受信後は match ID と `endsAt` に切り替える。本文は server 契約どおり受信しない。
 4. timeout または相手切断を受け取ったら match 状態を解除し、通知を表示して再参加可能にする。

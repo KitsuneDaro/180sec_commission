@@ -5,7 +5,7 @@
 ## 1. プロジェクト概要とコア要件
 * **役割選択**: 最初に「依頼側（requester）」か「絵描き側（painter）」を選択。
 * **依頼側**:
-  * 100字以内の依頼文を入力し、抽選待機キューに参加。
+  * 30字以内の依頼文を入力し、抽選待機キューに参加。
   * 30秒区切り（毎分 00秒 / 30秒）で待機中の絵描きと1対1でマッチング。
   * 絵描き側の180秒描画を待ち、納品画像を受信・表示後、依頼入力画面へ戻る。
 * **絵描き側**:
@@ -69,7 +69,7 @@
 
 ### 制御メッセージ（JSONテキストフレーム）
 * **Client -> Server**
-  * `join_requester`: `{ type: "join_requester", text: string }`（100字以内バリデーション必須）
+  * `join_requester`: `{ type: "join_requester", text: string }`（30字以内バリデーション必須）
   * `join_painter`: `{ type: "join_painter" }`
   * `leave_queue`: `{ type: "leave_queue" }`（待機中の絵描き離脱／依頼キャンセル）
   * `ping`: `{ type: "ping" }`（スリープ対策・接続維持ハートビート）

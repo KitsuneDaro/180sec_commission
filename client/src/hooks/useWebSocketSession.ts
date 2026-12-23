@@ -655,5 +655,9 @@ export const useWebSocketSession = () => {
     sendClientMessage,
     sendBinaryFrame,
     clearDeliveredImage: () => setDeliveredImage(null),
+    clearDeliveryImages: () => {
+      setDeliveredImage(null)
+      setLastDeliveredImage(null)
+    },
   }
 }
