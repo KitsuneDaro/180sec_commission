@@ -54,6 +54,7 @@ export function DrawingWorkspace({
   const layerCanvasRef = useRef<HTMLCanvasElement[]>([])
   const isDrawingRef = useRef(false)
   const lastPointRef = useRef<CanvasPoint | null>(null)
+  const lastPressureRef = useRef(0.5)
   const toolRef = useRef<DrawingTool>('pen')
   const eraserEnabledRef = useRef(false)
   const gpuRendererRef = useRef<THREE.WebGLRenderer | null>(null)
@@ -88,9 +89,9 @@ export function DrawingWorkspace({
       const scene = new THREE.Scene()
       const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
       const texture = new THREE.CanvasTexture(document.createElement('canvas'))
-      texture.flipY = false
-      texture.minFilter = THREE.LinearFilter
-      texture.magFilter = THREE.LinearFilter
+      texture.flipY = true
+      texture.minFilter = THREE.NearestFilter
+      texture.magFilter = THREE.NearestFilter
       texture.colorSpace = THREE.SRGBColorSpace
       const material = new THREE.MeshBasicMaterial({ map: texture })
       const geometry = new THREE.PlaneGeometry(2, 2)
@@ -124,6 +125,7 @@ export function DrawingWorkspace({
     canvas.height = CANVAS_HEIGHT
     const context = canvas.getContext('2d')
     if (!context) return null
+    context.imageSmoothingEnabled = false
     context.fillStyle = '#fff'
     context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
     for (let index = 0; index < layerCanvasRef.current.length; index += 1) {
@@ -137,6 +139,7 @@ export function DrawingWorkspace({
   }
 
   const paintComposited = (context: CanvasRenderingContext2D, includeDraft: boolean) => {
+    context.imageSmoothingEnabled = false
     context.fillStyle = '#fff'
     context.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
     for (let index = 0; index < layerCanvasRef.current.length; index += 1) {
@@ -169,7 +172,9 @@ export function DrawingWorkspace({
       const temp = document.createElement('canvas')
       temp.width = CANVAS_WIDTH
       temp.height = CANVAS_HEIGHT
-      temp.getContext('2d')?.putImageData(output, 0, 0)
+      const tempContext = temp.getContext('2d')
+      if (tempContext) tempContext.imageSmoothingEnabled = false
+      tempContext?.putImageData(output, 0, 0)
       context.drawImage(temp, 0, 0)
     }
   }
@@ -204,11 +209,90 @@ export function DrawingWorkspace({
     point: CanvasPoint,
     event: PointerEvent<HTMLCanvasElement>,
   ) => {
-    const pressure = event.pressure > 0 ? event.pressure : 0.5
+    const pressure = event.pressure > 0 ? event.pressure : lastPressureRef.current
+    const previous = lastPointRef.current
+    const previousPressure = lastPressureRef.current
+    if (previous) {
+      drawPixelSegment(context, previous, point, previousPressure, pressure)
+    }
+    lastPointRef.current = point
+    lastPressureRef.current = pressure
+  }
+
+  const stampHardPixelDisk = (
+    image: ImageData,
+    point: CanvasPoint,
+    radius: number,
+    color: number,
+    erase: boolean,
+  ) => {
+    const hardRadius = Math.max(0.5, radius)
+    const left = Math.max(0, Math.floor(point.x - hardRadius))
+    const right = Math.min(CANVAS_WIDTH - 1, Math.ceil(point.x + hardRadius))
+    const top = Math.max(0, Math.floor(point.y - hardRadius))
+    const bottom = Math.min(CANVAS_HEIGHT - 1, Math.ceil(point.y + hardRadius))
+    for (let y = top; y <= bottom; y += 1) {
+      for (let x = left; x <= right; x += 1) {
+        const dx = x + 0.5 - point.x
+        const dy = y + 0.5 - point.y
+        if (dx * dx + dy * dy > hardRadius * hardRadius) continue
+        const offset = (y * CANVAS_WIDTH + x) * 4
+        if (erase) {
+          image.data[offset] = 0
+          image.data[offset + 1] = 0
+          image.data[offset + 2] = 0
+          image.data[offset + 3] = 0
+        } else {
+          image.data[offset] = color
+          image.data[offset + 1] = color
+          image.data[offset + 2] = color
+          image.data[offset + 3] = 255
+        }
+      }
+    }
+  }
+
+  const drawHardPixelSegment = (
+    context: CanvasRenderingContext2D,
+    start: CanvasPoint,
+    end: CanvasPoint,
+    startPressure: number,
+    endPressure: number,
+  ) => {
+    const image = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    const color = eraserEnabledRef.current ? 0 : toneToGray(tone)
     const baseSize = eraserEnabledRef.current ? eraserSize : penSize
-    context.lineTo(point.x, point.y)
-    context.lineWidth = Math.max(1, baseSize * (0.5 + pressure))
-    context.stroke()
+    const startRadius = Math.max(0.5, (baseSize * (0.5 + startPressure)) / 2)
+    const endRadius = Math.max(0.5, (baseSize * (0.5 + endPressure)) / 2)
+    const dx = end.x - start.x
+    const dy = end.y - start.y
+    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))))
+    for (let step = 0; step <= steps; step += 1) {
+      const ratio = step / steps
+      const point = {
+        x: start.x + dx * ratio,
+        y: start.y + dy * ratio,
+      }
+      const radius = startRadius + (endRadius - startRadius) * ratio
+      stampHardPixelDisk(
+        image,
+        point,
+        radius,
+        color,
+        eraserEnabledRef.current,
+      )
+    }
+    context.putImageData(image, 0, 0)
+  }
+
+  function drawPixelSegment(
+    context: CanvasRenderingContext2D,
+    start: CanvasPoint,
+    end: CanvasPoint,
+    startPressure: number,
+    endPressure: number,
+  ) {
+    drawHardPixelSegment(context, start, end, startPressure, endPressure)
   }
 
   const drawStrokePoint = (
@@ -217,11 +301,18 @@ export function DrawingWorkspace({
     event: PointerEvent<HTMLCanvasElement>,
   ) => {
     const pressure = event.pressure > 0 ? event.pressure : 0.5
+    lastPressureRef.current = pressure
     const baseSize = eraserEnabledRef.current ? eraserSize : penSize
     const radius = Math.max(0.5, (baseSize * (0.5 + pressure)) / 2)
-    context.beginPath()
-    context.arc(point.x, point.y, radius, 0, Math.PI * 2)
-    context.fill()
+    const image = context.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
+    stampHardPixelDisk(
+      image,
+      point,
+      radius,
+      toneToGray(tone),
+      eraserEnabledRef.current,
+    )
+    context.putImageData(image, 0, 0)
   }
 
   const handlePointerDown = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -265,16 +356,9 @@ export function DrawingWorkspace({
     context.lineCap = 'round'
     context.lineJoin = 'round'
     if (eraserEnabledRef.current) {
-      context.globalCompositeOperation = 'destination-out'
-      context.beginPath()
-      context.arc(point.x, point.y, eraserSize / 2, 0, Math.PI * 2)
-      context.fill()
-      context.globalCompositeOperation = 'source-over'
+      drawStrokePoint(context, point, event)
       redrawCanvas()
     } else {
-      context.globalCompositeOperation = 'source-over'
-      context.strokeStyle = `rgb(${toneToGray(tone)}, ${toneToGray(tone)}, ${toneToGray(tone)})`
-      context.fillStyle = context.strokeStyle
       drawStrokePoint(context, point, event)
       redrawCanvas()
     }
@@ -286,24 +370,21 @@ export function DrawingWorkspace({
     const layer = layerCanvasRef.current[activeLayer]
     const context = layer?.getContext('2d')
     if (!context) return
-    const point = getCanvasPoint(event)
-    if (eraserEnabledRef.current) {
-      const previous = lastPointRef.current
-      if (previous) {
-        context.globalCompositeOperation = 'destination-out'
-        context.beginPath()
-        context.moveTo(previous.x, previous.y)
-        context.lineTo(point.x, point.y)
-        context.lineWidth = eraserSize
-        context.stroke()
-        context.globalCompositeOperation = 'source-over'
-      }
-      lastPointRef.current = point
-      redrawCanvas()
-    } else {
-      drawTo(context, point, event)
-      redrawCanvas()
+    const nativeEvent = event.nativeEvent as globalThis.PointerEvent & {
+      getCoalescedEvents?: () => globalThis.PointerEvent[]
     }
+    const events = nativeEvent.getCoalescedEvents?.() ?? [nativeEvent]
+    for (const moveEvent of events) {
+      const bounds = event.currentTarget.getBoundingClientRect()
+      const point = {
+        x: (moveEvent.clientX - bounds.left - event.currentTarget.clientLeft) * (event.currentTarget.width / event.currentTarget.clientWidth),
+        y: (moveEvent.clientY - bounds.top - event.currentTarget.clientTop) * (event.currentTarget.height / event.currentTarget.clientHeight),
+      }
+      const pressure = moveEvent.pressure > 0 ? moveEvent.pressure : lastPressureRef.current
+      const reactLikeEvent = { pressure } as PointerEvent<HTMLCanvasElement>
+      drawTo(context, point, reactLikeEvent)
+    }
+    redrawCanvas()
   }
 
   const handlePointerEnd = (event: PointerEvent<HTMLCanvasElement>) => {
@@ -340,10 +421,10 @@ export function DrawingWorkspace({
 
     const matchesTarget = (index: number) => {
       const offset = index * 4
-      return Math.abs((reference.data[offset] ?? 0) - targetRed) <= 8 &&
-        Math.abs((reference.data[offset + 1] ?? 0) - targetGreen) <= 8 &&
-        Math.abs((reference.data[offset + 2] ?? 0) - targetBlue) <= 8 &&
-        Math.abs((reference.data[offset + 3] ?? 0) - targetAlpha) <= 8
+      return Math.abs((reference.data[offset] ?? 0) - targetRed) <= 2 &&
+        Math.abs((reference.data[offset + 1] ?? 0) - targetGreen) <= 2 &&
+        Math.abs((reference.data[offset + 2] ?? 0) - targetBlue) <= 2 &&
+        Math.abs((reference.data[offset + 3] ?? 0) - targetAlpha) <= 2
     }
 
     while (queue.length > 0) {
