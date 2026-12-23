@@ -111,6 +111,21 @@ test('painter can draw, deliver once, and the requester sees the received image'
 
     const drawingCanvas = painterPage.locator('.drawing-canvas')
     await expect(drawingCanvas).toBeVisible({ timeout: 8000 })
+    const deliverButton = painterPage.getByRole('button', { name: '完成して納品' })
+    await expect(deliverButton).toBeVisible()
+    const visibleLayout = await Promise.all([
+      drawingCanvas.boundingBox(),
+      deliverButton.boundingBox(),
+    ])
+    const viewport = painterPage.viewportSize()
+    expect(viewport).not.toBeNull()
+    for (const box of visibleLayout) {
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height)
+    }
     await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()

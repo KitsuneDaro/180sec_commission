@@ -51,8 +51,12 @@ export function SessionScreen({
   onDrawingError,
   onBackToRoleSelection,
 }: SessionScreenProps) {
+  const isPainterDrawing = role === 'painter' && match?.role === 'painter'
   return (
-    <section className="role-screen session-screen" aria-labelledby="page-title">
+    <section
+      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}`}
+      aria-labelledby="page-title"
+    >
       <div className="session-heading">
         <p className="eyebrow"><span className="eyebrow-dot" />
           {role === 'requester' ? '依頼側' : '絵描き側'}

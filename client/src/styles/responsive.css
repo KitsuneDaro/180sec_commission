@@ -131,6 +131,15 @@
     grid-template-columns: 1fr;
   }
 
+  .session-screen.is-drawing .drawing-layout {
+    grid-template-columns: 1fr;
+  }
+
+  .session-screen.is-drawing .drawing-layout .drawing-canvas {
+    max-height: calc(100svh - 550px);
+    width: min(100%, calc(100svh - 550px), 512px);
+  }
+
   .layer-panel {
     width: min(100%, 512px);
   }
