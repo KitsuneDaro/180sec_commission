@@ -66,6 +66,117 @@ export class Matchmaker {
         this.queuedPeers.delete(peer);
         return true;
     }
+    deliver(peer, frame) {
+        const matchId = this.matchedPeers.get(peer);
+        const match = matchId ? this.activeMatches.get(matchId) : undefined;
+        if (!matchId || !match || match.painter !== peer || !match.relayFallback) {
+            return false;
+        }
+        if (!match.requester.isOpen()) {
+            this.releaseMatch(matchId);
+            if (peer.isOpen()) {
+                peer.send({ type: 'peer_disconnected', matchId });
+            }
+            return true;
+        }
+        if (match.deliveryPending) {
+            return false;
+        }
+        match.deliveryPending = true;
+        match.requester.sendBinary(frame, (error) => {
+            if (this.activeMatches.get(matchId) !== match) {
+                return;
+            }
+            if (error) {
+                match.deliveryPending = false;
+                if (peer.isOpen()) {
+                    peer.send({ type: 'error', code: 'server_error' });
+                }
+                this.logger('image_relay_failed');
+                return;
+            }
+            this.completeDelivery(match);
+        });
+        return true;
+    }
+    relaySignal(peer, matchId, signal) {
+        const match = this.activeMatches.get(matchId);
+        if (!match || (match.requester !== peer && match.painter !== peer)) {
+            return false;
+        }
+        if (match.relayFallback) {
+            return true;
+        }
+        const recipient = match.requester === peer ? match.painter : match.requester;
+        if (!recipient.isOpen()) {
+            return false;
+        }
+        recipient.send({
+            type: 'rtc_signal',
+            matchId,
+            from: match.requester === peer ? 'requester' : 'painter',
+            signal,
+        });
+        return true;
+    }
+    requestRelay(peer, matchId) {
+        const match = this.activeMatches.get(matchId);
+        if (!match || (match.requester !== peer && match.painter !== peer)) {
+            return false;
+        }
+        if (match.relayFallback) {
+            return true;
+        }
+        if (match.p2pDeliveryStarted) {
+            return false;
+        }
+        match.relayFallback = true;
+        for (const participant of [match.requester, match.painter]) {
+            if (participant.isOpen()) {
+                participant.send({ type: 'relay_fallback', matchId });
+            }
+        }
+        this.logger('match_relay_fallback');
+        return true;
+    }
+    beginP2PDelivery(peer, matchId) {
+        const match = this.activeMatches.get(matchId);
+        if (!match ||
+            match.painter !== peer ||
+            match.deliveryPending) {
+            return false;
+        }
+        if (match.relayFallback) {
+            return true;
+        }
+        match.p2pDeliveryStarted = true;
+        peer.send({ type: 'p2p_delivery_ready', matchId });
+        return true;
+    }
+    cancelP2PDelivery(peer, matchId) {
+        const match = this.activeMatches.get(matchId);
+        if (!match ||
+            match.painter !== peer ||
+            !match.p2pDeliveryStarted ||
+            match.deliveryPending ||
+            match.relayFallback) {
+            return false;
+        }
+        match.p2pDeliveryStarted = false;
+        peer.send({ type: 'p2p_delivery_cancelled', matchId });
+        return true;
+    }
+    confirmP2PDelivery(peer, matchId) {
+        const match = this.activeMatches.get(matchId);
+        if (!match ||
+            match.requester !== peer ||
+            !match.p2pDeliveryStarted ||
+            match.deliveryPending) {
+            return false;
+        }
+        this.completeDelivery(match);
+        return true;
+    }
     disconnect(peer) {
         this.leaveQueue(peer);
         const matchId = this.matchedPeers.get(peer);
@@ -157,6 +268,9 @@ export class Matchmaker {
             requester: requester.peer,
             painter,
             timeout,
+            deliveryPending: false,
+            relayFallback: false,
+            p2pDeliveryStarted: false,
         };
         this.activeMatches.set(matchId, match);
         this.matchedPeers.set(requester.peer, matchId);
@@ -193,6 +307,16 @@ export class Matchmaker {
         this.activeMatches.delete(matchId);
         this.matchedPeers.delete(match.requester);
         this.matchedPeers.delete(match.painter);
+    }
+    completeDelivery(match) {
+        this.releaseMatch(match.matchId);
+        if (match.requester.isOpen()) {
+            match.requester.send({ type: 'delivered', matchId: match.matchId });
+        }
+        if (match.painter.isOpen()) {
+            match.painter.send({ type: 'delivered', matchId: match.matchId });
+        }
+        this.logger('image_delivered');
     }
     scheduleNextBatch() {
         if (this.disposed) {

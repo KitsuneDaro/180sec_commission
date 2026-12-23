@@ -37,6 +37,15 @@ test('client and server message unions accept protocol message shapes', () => {
     { type: 'join_painter' },
     { type: 'leave_queue' },
     { type: 'ping' },
+    {
+      type: 'rtc_signal',
+      matchId: 'match-1',
+      signal: { type: 'offer', sdp: 'v=0\r\n' },
+    },
+    { type: 'request_relay', matchId: 'match-1' },
+    { type: 'begin_p2p_delivery', matchId: 'match-1' },
+    { type: 'cancel_p2p_delivery', matchId: 'match-1' },
+    { type: 'p2p_delivery_received', matchId: 'match-1' },
   ]
   const serverMessages: ServerMessage[] = [
     { type: 'tick_sync', serverTime: 1_800_000_000_000, nextBatchInMs: 30_000 },
@@ -51,11 +60,20 @@ test('client and server message unions accept protocol message shapes', () => {
     { type: 'match_timeout', matchId: 'match-1' },
     { type: 'peer_disconnected', matchId: 'match-1' },
     { type: 'delivered', matchId: 'match-1' },
+    { type: 'p2p_delivery_ready', matchId: 'match-1' },
+    { type: 'p2p_delivery_cancelled', matchId: 'match-1' },
+    {
+      type: 'rtc_signal',
+      matchId: 'match-1',
+      from: 'painter',
+      signal: { type: 'offer', sdp: 'v=0\r\n' },
+    },
+    { type: 'relay_fallback', matchId: 'match-1' },
     { type: 'error', code: 'invalid_message' },
   ]
 
-  assert.equal(clientMessages.length, 4)
-  assert.equal(serverMessages.length, 7)
+  assert.equal(clientMessages.length, 9)
+  assert.equal(serverMessages.length, 11)
 })
 
 test('raw and RLE image frames encode and decode without losing pixels', () => {

@@ -1,6 +1,6 @@
 # ローカル手動確認手順
 
-この手順は、クライアントとWebSocketサーバーを同じPC上で起動し、Sprint 4の描画・納品フローを手動確認するためのものです。RenderやGitHub Pagesには接続せず、サーバーは `127.0.0.1` だけで待ち受けます。
+この手順は、クライアントとWebSocketサーバーを同じPC上で起動し、描画・P2P納品・サーバー中継フォールバックを手動確認するためのものです。RenderやGitHub Pagesには接続せず、サーバーは `127.0.0.1` だけで待ち受けます。
 
 ## 起動前の確認
 
@@ -34,6 +34,7 @@ Invoke-RestMethod http://127.0.0.1:3000/health
 ```powershell
 Set-Location 'C:\Users\bigmameman\Documents\Programing\Web\180sec_commission\client'
 $env:VITE_WS_URL = 'ws://127.0.0.1:3000/ws'
+$env:VITE_STUN_URL = 'stun:stun.l.google.com:19302'
 npm run dev -- --host 127.0.0.1 --port 5174 --strictPort --bypass-lock
 ```
 
@@ -48,7 +49,22 @@ npm run dev -- --host 127.0.0.1 --port 5174 --strictPort --bypass-lock
 3. 抽選はサーバー時刻の30秒境界で行われるため、マッチ成立まで最大約30秒待ちます。
 4. 絵描き側でCanvasに描き、「消しゴム」と「全消去」も確認します。
 5. 「完成して納品」を押し、依頼側で「絵が届きました」と画像が表示されることを確認します。
-6. 完成ボタンを押すまでは画像が送信されません。納品後は絵描き側が待機画面に戻り、依頼側では次の依頼を入力できます。
+6. 接続できた場合は「P2P接続が確立しました。画像は直接送信されます。」と表示されます。完成ボタンを押すまでは画像が送信されません。納品後は絵描き側が待機画面に戻り、依頼側では次の依頼を入力できます。
+
+### 中継フォールバックの確認
+
+各ページでお題に参加する前に、開発者ツールのConsoleで以下を実行すると、そのページの WebRTC を無効にできます。依頼側・絵描き側の両方で実行してから抽選を行います。
+
+```javascript
+Object.defineProperty(window, 'RTCPeerConnection', {
+  configurable: true,
+  value: undefined,
+})
+```
+
+両画面にサーバー中継への切替が表示され、絵描き側からの納品画像が依頼側に届くことを確認します。通常の利用ではブラウザーが使える P2P 接続を優先し、接続失敗時のみ中継します。
+
+公開 STUN サービスを使用するため、STUN 事業者とシグナリングサーバーには接続元 IP アドレスを含む ICE 情報が伝わります。また、P2P 接続では通信相手にも ICE candidate が共有されます。
 
 ## 終了方法
 

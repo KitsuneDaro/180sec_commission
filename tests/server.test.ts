@@ -184,6 +184,16 @@ test('malformed messages and invalid request text return protocol errors', async
     type: 'error',
     code: 'invalid_message',
   })
+
+  webSocket.send(JSON.stringify({
+    type: 'rtc_signal',
+    matchId: 'match-1',
+    signal: { type: 'offer', sdp: 'x'.repeat(24_001) },
+  }))
+  assert.deepEqual(await nextMessage(webSocket), {
+    type: 'error',
+    code: 'invalid_message',
+  })
 })
 
 test('unexpected origins are rejected before WebSocket upgrade', async (context) => {
@@ -244,6 +254,34 @@ test('painter image is relayed to the requester and both peers are released', as
   ])
   assert.equal(requesterMatch.matchId, painterMatch.matchId)
 
+  painter.send(JSON.stringify({
+    type: 'begin_p2p_delivery',
+    matchId: painterMatch.matchId,
+  }))
+  assert.deepEqual(await nextMessageOfType(painter, 'p2p_delivery_ready'), {
+    type: 'p2p_delivery_ready',
+    matchId: painterMatch.matchId,
+  })
+  painter.send(JSON.stringify({
+    type: 'cancel_p2p_delivery',
+    matchId: painterMatch.matchId,
+  }))
+  assert.deepEqual(await nextMessageOfType(painter, 'p2p_delivery_cancelled'), {
+    type: 'p2p_delivery_cancelled',
+    matchId: painterMatch.matchId,
+  })
+
+  painter.send(JSON.stringify({
+    type: 'request_relay',
+    matchId: painterMatch.matchId,
+  }))
+  const [requesterFallback, painterFallback] = await Promise.all([
+    nextMessageOfType(requester, 'relay_fallback'),
+    nextMessageOfType(painter, 'relay_fallback'),
+  ])
+  assert.equal(requesterFallback.matchId, requesterMatch.matchId)
+  assert.equal(painterFallback.matchId, painterMatch.matchId)
+
   const imageFrame = Buffer.alloc(IMAGE_HEADER_BYTES + RAW_IMAGE_BYTES)
   imageFrame[0] = IMAGE_PROTOCOL_VERSION
   imageFrame[1] = IMAGE_ENCODING.raw
@@ -276,6 +314,72 @@ test('painter image is relayed to the requester and both peers are released', as
     type: 'error',
     code: 'invalid_state',
   })
+})
+
+test('WebRTC signaling is scoped to the match and P2P delivery releases both peers', async (context) => {
+  const application = await startApplication({
+    now: () => 1,
+    batchIntervalMs: 100,
+    matchDurationMs: 5_000,
+  })
+  const requester = await connectWebSocket(application.url)
+  const painter = await connectWebSocket(application.url)
+  context.after(async () => {
+    await closeWebSocket(requester)
+    await closeWebSocket(painter)
+    await application.close()
+  })
+
+  await nextMessage(requester)
+  await nextMessage(painter)
+  requester.send(JSON.stringify({ type: 'join_requester', text: 'draw something' }))
+  painter.send(JSON.stringify({ type: 'join_painter' }))
+  const [requesterMatch, painterMatch] = await Promise.all([
+    nextMessageOfType(requester, 'matched'),
+    nextMessageOfType(painter, 'matched'),
+  ])
+
+  const offer = { type: 'offer', sdp: 'v=0\r\n' }
+  painter.send(JSON.stringify({
+    type: 'rtc_signal',
+    matchId: painterMatch.matchId,
+    signal: offer,
+  }))
+  assert.deepEqual(await nextMessageOfType(requester, 'rtc_signal'), {
+    type: 'rtc_signal',
+    matchId: requesterMatch.matchId,
+    from: 'painter',
+    signal: offer,
+  })
+
+  painter.send(JSON.stringify({
+    type: 'begin_p2p_delivery',
+    matchId: painterMatch.matchId,
+  }))
+  assert.deepEqual(await nextMessageOfType(painter, 'p2p_delivery_ready'), {
+    type: 'p2p_delivery_ready',
+    matchId: painterMatch.matchId,
+  })
+
+  painter.send(JSON.stringify({
+    type: 'request_relay',
+    matchId: painterMatch.matchId,
+  }))
+  assert.deepEqual(await nextMessage(painter), {
+    type: 'error',
+    code: 'invalid_state',
+  })
+
+  requester.send(JSON.stringify({
+    type: 'p2p_delivery_received',
+    matchId: requesterMatch.matchId,
+  }))
+  const [requesterDelivered, painterDelivered] = await Promise.all([
+    nextMessageOfType(requester, 'delivered'),
+    nextMessageOfType(painter, 'delivered'),
+  ])
+  assert.equal(requesterDelivered.matchId, requesterMatch.matchId)
+  assert.equal(painterDelivered.matchId, painterMatch.matchId)
 })
 
 test('malformed binary image frames are rejected without terminating the connection', async (context) => {

@@ -36,7 +36,8 @@
 
 ### なぜこの構成か
 * 通常は P2P で画像を送り、サーバーの帯域・転送負荷を抑える。NAT/FW 等で P2P 接続が成立しない場合は WSS 中継にフォールバックし、利用者が納品できる経路を確保する。
-* WebRTC のシグナリング、ICE/STUN 設定、フォールバック条件と接続状態の同期方法は Sprint で確定する。外部 TURN サービスの利用は前提とせず、必要性と無料運用への影響を評価する。
+* ICE には無料の公開 STUN サービスを使い、`VITE_STUN_URL` で設定する（`.env.example` の例: `stun:stun.l.google.com:19302`）。未設定の場合は host candidate のみで接続を試みる。外部 TURN サービスは使わず、DataChannel が10秒以内に確立しない場合や ICE 接続が失敗した場合は WSS 中継へ切り替える。
+* STUN 事業者とシグナリングサーバーには接続元 IP アドレスを含む ICE 情報が伝わり、ICE candidate は通信相手にも共有される。P2P 接続を使う際のこの点を利用者向けに説明する。
 * Supabase等のDB無料枠の制約を回避し、180秒で完結する使い捨てマッチに特化。
 
 ---
@@ -72,16 +73,26 @@
   * `join_painter`: `{ type: "join_painter" }`
   * `leave_queue`: `{ type: "leave_queue" }`（待機中の絵描き離脱／依頼キャンセル）
   * `ping`: `{ type: "ping" }`（スリープ対策・接続維持ハートビート）
+  * `rtc_signal`: `{ type: "rtc_signal", matchId: string, signal: offer | answer | ice_candidate }`（マッチ相手との WebRTC シグナリング）
+  * `request_relay`: `{ type: "request_relay", matchId: string }`（P2P 接続失敗時の中継切替要求）
+  * `begin_p2p_delivery`: `{ type: "begin_p2p_delivery", matchId: string }`（P2P 納品開始のサーバー確認）
+  * `cancel_p2p_delivery`: `{ type: "cancel_p2p_delivery", matchId: string }`（DataChannel 送信前に接続が切れた場合の開始取消）
+  * `p2p_delivery_received`: `{ type: "p2p_delivery_received", matchId: string }`（依頼側が P2P 画像を受信・検証後に送る完了通知）
 * **Server -> Client**
   * `tick_sync`: `{ type: "tick_sync", serverTime: number, nextBatchInMs: number }`
   * `matched`: `{ type: "matched", matchId: string, role: "requester" | "painter", text?: string, endsAt: number }`（`text`は絵描き側にのみ送る）
   * `match_timeout`: `{ type: "match_timeout", matchId: string }`（180秒超過・未納品時）
   * `peer_disconnected`: `{ type: "peer_disconnected", matchId: string }`（相手切断時）
   * `delivered`: `{ type: "delivered", matchId: string }`（納品完了通知）
+  * `rtc_signal`: `{ type: "rtc_signal", matchId: string, from: role, signal: ... }`（同一マッチ相手からのシグナリング）
+  * `p2p_delivery_ready`: `{ type: "p2p_delivery_ready", matchId: string }`（P2P 納品開始を許可）
+  * `p2p_delivery_cancelled`: `{ type: "p2p_delivery_cancelled", matchId: string }`（P2P 開始の取消完了）
+  * `relay_fallback`: `{ type: "relay_fallback", matchId: string }`（両クライアントで中継へ切替）
 
 ### 画像送信（Binaryフレーム）
-* 絵描き側が完成ボタン押下時にバイナリフレームを1回だけ送信する。P2P 接続が利用可能なら WebRTC DataChannel で依頼者へ直接送り、利用できない場合は WSS でサーバーへ送り中継する。
+* 絵描き側が完成ボタン押下時にバイナリフレームを1回だけ送信する。P2P 接続が利用可能なら、サーバーの `p2p_delivery_ready` を受けてから WebRTC DataChannel で依頼者へ直接送る。接続失敗時は両クライアントが `relay_fallback` を受けて WSS 中継へ切り替える。
 * サーバー中継時はバージョン・符号化方式・サイズ上限を確認し、ペアの依頼者へそのまま転送する。どちらの経路でも二重納品を防ぎ、双方へ `delivered` を通知して `matchId` を解放する。
+* P2P 納品は依頼側がフレームを検証した後に `p2p_delivery_received` を送る。画像送信開始後は中継への切替を拒否し、経路の競合を防ぐ。
 
 ---
 
@@ -106,7 +117,7 @@
    * **15分無通信スリープ**: クライアント側で定期 `ping` を送りつつ、サーバー復帰（コールドスタート数十秒）に備えた自動再接続UIを実装する。
    * **再起動時の状態消失**: インメモリ管理のため、サーバー再起動時は全待機・進行中マッチがリセットされる前提でクライアントを設計する。
 2. **GitHub Pages × Render 接続**:
-   * フロントエンドは `VITE_WS_URL` 等の環境変数でローカル（`ws://localhost:...`）と本番（`wss://<app>.onrender.com`）を切り替える。
+   * フロントエンドは `VITE_WS_URL` と `VITE_STUN_URL` を環境ごとに設定する。GitHub Actions では同名の Repository Variables を利用する。
    * GitHub Pagesがサブパス配信になる場合は `vite.config.ts` の `base` を正しく設定する。
    * サーバー側で `Origin` ヘッダを検証し、想定外のサイトからのWebSocket接続を弾く。
    * 認証にCookieを使わず、WebSocket接続IDまたはインメモリトークンで管理する。

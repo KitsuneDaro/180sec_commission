@@ -37,6 +37,7 @@ jobs:
         env:
           VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
           VITE_WS_URL: ${{ vars.VITE_WS_URL }}
+          VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
         run: npm run build
       - name: Lint client
         working-directory: client

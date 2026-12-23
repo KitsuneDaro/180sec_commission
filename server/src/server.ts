@@ -9,6 +9,7 @@ import {
   RAW_IMAGE_BYTES,
   REQUEST_TEXT_MAX_LENGTH,
   type ClientMessage,
+  type RtcSignal,
   type ServerErrorCode,
   type ServerMessage,
 } from '../../shared/src/protocol.js'
@@ -68,6 +69,43 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const hasExactKeys = (value: Record<string, unknown>, expectedKeys: string[]) =>
   Object.keys(value).length === expectedKeys.length &&
   expectedKeys.every((key) => Object.hasOwn(value, key))
+
+const isValidMatchId = (value: unknown): value is string =>
+  typeof value === 'string' && value.length > 0 && value.length <= 128
+
+const isRtcSignal = (value: unknown): value is RtcSignal => {
+  if (!isRecord(value) || typeof value.type !== 'string') {
+    return false
+  }
+
+  if (value.type === 'offer' || value.type === 'answer') {
+    return hasExactKeys(value, ['type', 'sdp']) &&
+      typeof value.sdp === 'string' &&
+      value.sdp.length > 0 &&
+      value.sdp.length <= 24_000
+  }
+
+  if (value.type !== 'ice_candidate') {
+    return false
+  }
+
+  const keys = Object.hasOwn(value, 'usernameFragment')
+    ? ['type', 'candidate', 'sdpMid', 'sdpMLineIndex', 'usernameFragment']
+    : ['type', 'candidate', 'sdpMid', 'sdpMLineIndex']
+  return hasExactKeys(value, keys) &&
+    typeof value.candidate === 'string' &&
+    value.candidate.length > 0 &&
+    value.candidate.length <= 2_048 &&
+    ((typeof value.sdpMid === 'string' && value.sdpMid.length <= 256) ||
+      value.sdpMid === null) &&
+    (value.sdpMLineIndex === null ||
+      (typeof value.sdpMLineIndex === 'number' &&
+        Number.isSafeInteger(value.sdpMLineIndex) &&
+        value.sdpMLineIndex >= 0)) &&
+    (!Object.hasOwn(value, 'usernameFragment') ||
+      (typeof value.usernameFragment === 'string' && value.usernameFragment.length <= 256) ||
+      value.usernameFragment === null)
+}
 
 const decodeText = (data: RawData): string => {
   if (Buffer.isBuffer(data)) {
@@ -150,6 +188,34 @@ const validateClientMessage = (
       }
 
       return { message: { type: value.type } }
+    case 'rtc_signal':
+      if (
+        !hasExactKeys(value, ['type', 'matchId', 'signal']) ||
+        !isValidMatchId(value.matchId) ||
+        !isRtcSignal(value.signal)
+      ) {
+        return { error: 'invalid_message' }
+      }
+      return {
+        message: {
+          type: 'rtc_signal',
+          matchId: value.matchId,
+          signal: value.signal,
+        },
+      }
+    case 'request_relay':
+    case 'begin_p2p_delivery':
+    case 'cancel_p2p_delivery':
+    case 'p2p_delivery_received':
+      if (!hasExactKeys(value, ['type', 'matchId']) || !isValidMatchId(value.matchId)) {
+        return { error: 'invalid_message' }
+      }
+      return {
+        message: {
+          type: value.type,
+          matchId: value.matchId,
+        },
+      }
     default:
       return { error: 'invalid_message' }
   }
@@ -325,6 +391,31 @@ export const createApplicationServer = (
           break
         case 'ping':
           sendTickSync(aliveSocket)
+          break
+        case 'rtc_signal':
+          if (!matchmaker.relaySignal(peer, validation.message.matchId, validation.message.signal)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'request_relay':
+          if (!matchmaker.requestRelay(peer, validation.message.matchId)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'begin_p2p_delivery':
+          if (!matchmaker.beginP2PDelivery(peer, validation.message.matchId)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'cancel_p2p_delivery':
+          if (!matchmaker.cancelP2PDelivery(peer, validation.message.matchId)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
+          break
+        case 'p2p_delivery_received':
+          if (!matchmaker.confirmP2PDelivery(peer, validation.message.matchId)) {
+            sendMessage(aliveSocket, { type: 'error', code: 'invalid_state' })
+          }
           break
       }
     })

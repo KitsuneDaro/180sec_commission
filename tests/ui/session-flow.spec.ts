@@ -82,6 +82,9 @@ test('painter can draw, deliver once, and the requester sees the received image'
 
     const drawingCanvas = painterPage.locator('.drawing-canvas')
     await expect(drawingCanvas).toBeVisible({ timeout: 8000 })
+    await expect(painterPage.getByText(
+      'P2P接続が確立しました。画像は直接送信されます。',
+    )).toBeVisible({ timeout: 8000 })
     await drawingCanvas.scrollIntoViewIfNeeded()
     const bounds = await drawingCanvas.boundingBox()
     expect(bounds).not.toBeNull()
@@ -177,6 +180,49 @@ test('painter can draw, deliver once, and the requester sees the received image'
     expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount)
     await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
     await expect(requesterPage.getByLabel('依頼文')).toBeVisible()
+  } finally {
+    await Promise.all([requesterContext.close(), painterContext.close()])
+  }
+})
+
+test('painter delivery falls back to the WebSocket relay when WebRTC is unavailable', async ({ browser }) => {
+  const requesterContext = await browser.newContext()
+  const painterContext = await browser.newContext()
+  const disableWebRtc = () => {
+    Object.defineProperty(window, 'RTCPeerConnection', {
+      configurable: true,
+      value: undefined,
+    })
+  }
+  await Promise.all([
+    requesterContext.addInitScript(disableWebRtc),
+    painterContext.addInitScript(disableWebRtc),
+  ])
+  const requesterPage = await requesterContext.newPage()
+  const painterPage = await painterContext.newPage()
+
+  try {
+    await Promise.all([requesterPage.goto('/'), painterPage.goto('/')])
+    await Promise.all([
+      expect(requesterPage.getByText('サーバー接続中').first()).toBeVisible(),
+      expect(painterPage.getByText('サーバー接続中').first()).toBeVisible(),
+    ])
+
+    await requesterPage.getByRole('button', { name: /依頼する/ }).click()
+    await requesterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await requesterPage.getByLabel('依頼文').fill('P2Pが使えない場合の確認')
+
+    await painterPage.getByRole('button', { name: /絵を描く/ }).click()
+    await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await painterPage.getByRole('button', { name: /待機を開始/ }).click()
+    await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
+
+    await expect(painterPage.getByText('P2P接続を確立できないため、サーバー中継に切り替えました。'))
+      .toBeVisible({ timeout: 8000 })
+    await painterPage.getByRole('button', { name: '完成して納品' }).click()
+    await expect(requesterPage.getByRole('heading', { name: '絵が届きました' }))
+      .toBeVisible({ timeout: 8000 })
+    await expect(requesterPage.locator('.received-canvas')).toBeVisible()
   } finally {
     await Promise.all([requesterContext.close(), painterContext.close()])
   }

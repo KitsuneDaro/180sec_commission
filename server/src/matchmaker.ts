@@ -3,6 +3,7 @@ import {
   DRAWING_DURATION_MS,
   MATCH_INTERVAL_MS,
   type MatchedMessage,
+  type RtcSignal,
   type ServerMessage,
 } from '../../shared/src/protocol.js'
 
@@ -23,6 +24,8 @@ type ActiveMatch = {
   painter: MatchPeer
   timeout: ReturnType<typeof setTimeout>
   deliveryPending: boolean
+  relayFallback: boolean
+  p2pDeliveryStarted: boolean
 }
 
 type MatchmakerOptions = {
@@ -118,7 +121,7 @@ export class Matchmaker {
   deliver(peer: MatchPeer, frame: Uint8Array): boolean {
     const matchId = this.matchedPeers.get(peer)
     const match = matchId ? this.activeMatches.get(matchId) : undefined
-    if (!matchId || !match || match.painter !== peer) {
+    if (!matchId || !match || match.painter !== peer || !match.relayFallback) {
       return false
     }
 
@@ -149,15 +152,103 @@ export class Matchmaker {
         return
       }
 
-      this.releaseMatch(matchId)
-      if (match.requester.isOpen()) {
-        match.requester.send({ type: 'delivered', matchId })
-      }
-      if (peer.isOpen()) {
-        peer.send({ type: 'delivered', matchId })
-      }
-      this.logger('image_delivered')
+      this.completeDelivery(match)
     })
+    return true
+  }
+
+  relaySignal(peer: MatchPeer, matchId: string, signal: RtcSignal): boolean {
+    const match = this.activeMatches.get(matchId)
+    if (!match || (match.requester !== peer && match.painter !== peer)) {
+      return false
+    }
+    if (match.relayFallback) {
+      return true
+    }
+
+    const recipient = match.requester === peer ? match.painter : match.requester
+    if (!recipient.isOpen()) {
+      return false
+    }
+
+    recipient.send({
+      type: 'rtc_signal',
+      matchId,
+      from: match.requester === peer ? 'requester' : 'painter',
+      signal,
+    })
+    return true
+  }
+
+  requestRelay(peer: MatchPeer, matchId: string): boolean {
+    const match = this.activeMatches.get(matchId)
+    if (!match || (match.requester !== peer && match.painter !== peer)) {
+      return false
+    }
+    if (match.relayFallback) {
+      return true
+    }
+    if (match.p2pDeliveryStarted) {
+      return false
+    }
+
+    match.relayFallback = true
+    for (const participant of [match.requester, match.painter]) {
+      if (participant.isOpen()) {
+        participant.send({ type: 'relay_fallback', matchId })
+      }
+    }
+    this.logger('match_relay_fallback')
+    return true
+  }
+
+  beginP2PDelivery(peer: MatchPeer, matchId: string): boolean {
+    const match = this.activeMatches.get(matchId)
+    if (
+      !match ||
+      match.painter !== peer ||
+      match.deliveryPending
+    ) {
+      return false
+    }
+    if (match.relayFallback) {
+      return true
+    }
+
+    match.p2pDeliveryStarted = true
+    peer.send({ type: 'p2p_delivery_ready', matchId })
+    return true
+  }
+
+  cancelP2PDelivery(peer: MatchPeer, matchId: string): boolean {
+    const match = this.activeMatches.get(matchId)
+    if (
+      !match ||
+      match.painter !== peer ||
+      !match.p2pDeliveryStarted ||
+      match.deliveryPending ||
+      match.relayFallback
+    ) {
+      return false
+    }
+
+    match.p2pDeliveryStarted = false
+    peer.send({ type: 'p2p_delivery_cancelled', matchId })
+    return true
+  }
+
+  confirmP2PDelivery(peer: MatchPeer, matchId: string): boolean {
+    const match = this.activeMatches.get(matchId)
+    if (
+      !match ||
+      match.requester !== peer ||
+      !match.p2pDeliveryStarted ||
+      match.deliveryPending
+    ) {
+      return false
+    }
+
+    this.completeDelivery(match)
     return true
   }
 
@@ -269,6 +360,8 @@ export class Matchmaker {
       painter,
       timeout,
       deliveryPending: false,
+      relayFallback: false,
+      p2pDeliveryStarted: false,
     }
     this.activeMatches.set(matchId, match)
     this.matchedPeers.set(requester.peer, matchId)
@@ -310,6 +403,17 @@ export class Matchmaker {
     this.activeMatches.delete(matchId)
     this.matchedPeers.delete(match.requester)
     this.matchedPeers.delete(match.painter)
+  }
+
+  private completeDelivery(match: ActiveMatch): void {
+    this.releaseMatch(match.matchId)
+    if (match.requester.isOpen()) {
+      match.requester.send({ type: 'delivered', matchId: match.matchId })
+    }
+    if (match.painter.isOpen()) {
+      match.painter.send({ type: 'delivered', matchId: match.matchId })
+    }
+    this.logger('image_delivered')
   }
 
   private scheduleNextBatch(): void {

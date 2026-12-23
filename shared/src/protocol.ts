@@ -21,6 +21,21 @@ export type ClientMessage =
   | { type: 'join_painter' }
   | { type: 'leave_queue' }
   | { type: 'ping' }
+  | { type: 'rtc_signal'; matchId: string; signal: RtcSignal }
+  | { type: 'request_relay'; matchId: string }
+  | { type: 'begin_p2p_delivery'; matchId: string }
+  | { type: 'cancel_p2p_delivery'; matchId: string }
+  | { type: 'p2p_delivery_received'; matchId: string }
+
+export type RtcSignal =
+  | { type: 'offer' | 'answer'; sdp: string }
+  | {
+    type: 'ice_candidate'
+    candidate: string
+    sdpMid: string | null
+    sdpMLineIndex: number | null
+    usernameFragment?: string | null
+  }
 
 type MatchedMessageBase = {
   type: 'matched'
@@ -45,4 +60,8 @@ export type ServerMessage =
   | { type: 'match_timeout'; matchId: string }
   | { type: 'peer_disconnected'; matchId: string }
   | { type: 'delivered'; matchId: string }
+  | { type: 'p2p_delivery_ready'; matchId: string }
+  | { type: 'p2p_delivery_cancelled'; matchId: string }
+  | { type: 'rtc_signal'; matchId: string; from: 'requester' | 'painter'; signal: RtcSignal }
+  | { type: 'relay_fallback'; matchId: string }
   | { type: 'error'; code: ServerErrorCode }
