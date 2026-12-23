@@ -34,6 +34,7 @@ npm ci --include=dev && npm run build
 5. `VITE_STUN_URL` に `stun:stun.l.google.com:19302` を登録する。
 6. `develop/main` または `master` をpushすると、ワークフローがテスト・本番build・Pages deployを実行する。
 7. Pages の公開 URL は `https://kitsunedaro.github.io/180sec_commission/` を確認する。
+8. SNS共有カードはHTMLのOGP/Twitter metadataと `client/public/preview-card.png` から配信する。変更を公開した後、SNS側のカードキャッシュ更新ツールで再取得させる。
 
 `VITE_WS_URL` を設定後に反映されない場合は、GitHub Actions → Deploy workflow を開き、失敗や警告がないか確認する。設定はリポジトリ変数または `github-pages` Environment変数に登録できる。`VITE_WS_URL` が空ならビルドはエラーで停止する。設定後は **Run workflow** または対象ブランチへのpushで再ビルドする。
 
