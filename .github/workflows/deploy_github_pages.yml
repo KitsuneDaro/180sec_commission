@@ -5,9 +5,10 @@ permissions:
 
 on:
   push:
-    branches: [master]
+    branches: [master, develop/main]
   pull_request:
-    branches: [master]
+    branches: [master, develop/main]
+  workflow_dispatch:
 
 jobs:
   build:
@@ -48,14 +49,22 @@ jobs:
           VITE_WS_URL: ${{ vars.VITE_WS_URL }}
           VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
         run: npm --silent run test:regression
+      - name: Build GitHub Pages client
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main')
+        working-directory: client
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_WS_URL: ${{ vars.VITE_WS_URL }}
+          VITE_STUN_URL: ${{ vars.VITE_STUN_URL }}
+        run: npm run build
       - name: Upload GitHub Pages artifact
-        if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main')
         uses: actions/upload-pages-artifact@v3
         with:
           path: client/dist
 
   deploy:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/develop/main')
     needs: build
     runs-on: ubuntu-latest
     permissions:

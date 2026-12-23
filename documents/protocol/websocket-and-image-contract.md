@@ -46,7 +46,7 @@
 
 - HTTP `GET /health` は `{ "status": "ok" }` を返し、WebSocket は `/ws` で同じ HTTP server に接続する。
 - Production は `ALLOWED_ORIGINS` に許可する Origin をカンマ区切りで設定する。未設定なら起動時に失敗する。開発時の既定値は localhost の Vite port 5173/5174 のみ。
-- WebSocket の最大メッセージ長は `MAX_IMAGE_FRAME_BYTES`（16 KiB）。未知の message type、余計な JSON key、不正 JSON、空または 100 code point を超える依頼文、Sprint 1 時点の binary frame は拒否する。
+- WebSocket の最大メッセージ長は `MAX_IMAGE_FRAME_BYTES`（ヘッダーを含む最大画像フレーム）。未知の message type、余計な JSON key、不正 JSON、空または 30 code point を超える依頼文、Sprint 1 時点の binary frame は拒否する。
 - 接続時と `ping` 受信時に `tick_sync` を返す。30 秒ごとに WebSocket ping frame を送り、pong が返らない接続を終了する。
 - ログは接続イベントとエラー分類のみとし、Origin、依頼文、画像内容は記録しない。
 - `join_requester` / `join_painter` は構文・内容を検証して30秒境界の queue / pool に登録する。同じ接続の重複参加、待機外の離脱は `invalid_state` を返す。
