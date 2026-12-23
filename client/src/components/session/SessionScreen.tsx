@@ -52,9 +52,10 @@ export function SessionScreen({
   onBackToRoleSelection,
 }: SessionScreenProps) {
   const isPainterDrawing = role === 'painter' && match?.role === 'painter'
+  const isRequesterReceived = role === 'requester' && deliveredImage !== null && match === null
   return (
     <section
-      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}`}
+      className={`role-screen session-screen${isPainterDrawing ? ' is-drawing' : ''}${isRequesterReceived ? ' is-received' : ''}`}
       aria-labelledby="page-title"
     >
       <div className="session-heading">
@@ -74,13 +75,16 @@ export function SessionScreen({
         nextBatchCountdown={nextBatchCountdown}
       />
 
-      {notice && <p className="session-notice" role="status">{notice}</p>}
+      {notice && !isPainterDrawing && !isRequesterReceived && (
+        <p className="session-notice" role="status">{notice}</p>
+      )}
 
       {match ? (
         match.role === 'painter' ? (
           <DrawingWorkspace
             match={match}
             remainingMs={matchCountdown ?? 0}
+            notice={notice}
             deliveryErrorVersion={deliveryErrorVersion}
             onDeliver={onDeliverDrawing}
             onError={onDrawingError}

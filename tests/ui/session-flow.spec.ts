@@ -74,7 +74,8 @@ test('requester and painter receive the same match with role-specific content', 
 
     await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
     await expect(requesterPage.getByText('依頼を届けました')).toBeVisible({ timeout: 8000 })
-    await expect(painterPage.getByText('お題が届きました')).toBeVisible({ timeout: 8000 })
+    await expect(painterPage.locator('.drawing-prompt')).toHaveText('青いマグカップの上の小鳥', { timeout: 8000 })
+    await expect(painterPage.getByText('お題が届きました')).toHaveCount(0)
 
     const requesterMatch = await requesterPage.locator('.match-id').innerText()
     const painterMatch = await painterPage.locator('.match-id').innerText()
@@ -116,6 +117,7 @@ test('painter can draw, deliver once, and the requester sees the received image'
     const visibleLayout = await Promise.all([
       drawingCanvas.boundingBox(),
       deliverButton.boundingBox(),
+      painterPage.locator('.drawing-prompt').boundingBox(),
     ])
     const viewport = painterPage.viewportSize()
     expect(viewport).not.toBeNull()
@@ -126,6 +128,25 @@ test('painter can draw, deliver once, and the requester sees the received image'
       expect(box!.x + box!.width).toBeLessThanOrEqual(viewport!.width)
       expect(box!.y + box!.height).toBeLessThanOrEqual(viewport!.height)
     }
+    const canvasBox = visibleLayout[0]!
+    const buttonBox = visibleLayout[1]!
+    expect(canvasBox.y + canvasBox.height).toBeLessThanOrEqual(buttonBox.y)
+    await painterPage.setViewportSize({ width: 390, height: 667 })
+    const mobileDrawingBoxes = await Promise.all([
+      drawingCanvas.boundingBox(),
+      deliverButton.boundingBox(),
+      painterPage.locator('.drawing-prompt').boundingBox(),
+    ])
+    for (const box of mobileDrawingBoxes) {
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(667)
+    }
+    expect(mobileDrawingBoxes[0]!.y + mobileDrawingBoxes[0]!.height)
+      .toBeLessThanOrEqual(mobileDrawingBoxes[1]!.y)
+    await painterPage.setViewportSize({ width: 1280, height: 720 })
     await expect(painterPage.getByRole('button', { name: 'スポイト' })).toBeVisible()
     await expect(painterPage.getByRole('button', { name: 'バケツ' })).toBeVisible()
     await expect(painterPage.getByText('ペンサイズ')).toBeVisible()
@@ -255,6 +276,65 @@ test('painter can draw, deliver once, and the requester sees the received image'
     expect(pixelCount.darkPixels).toBeGreaterThanOrEqual(drawnPixelCount - 1)
     await expect(painterPage.getByRole('button', { name: /待機を開始/ })).toBeVisible()
     await expect(requesterPage.getByLabel('依頼文')).toBeVisible()
+    const requesterControls = await Promise.all([
+      receivedCanvas.boundingBox(),
+      requesterPage.getByLabel('依頼文').boundingBox(),
+      requesterPage.getByRole('button', { name: /抽選に参加/ }).boundingBox(),
+      requesterPage.getByRole('button', { name: '役割選択へ戻る' }).boundingBox(),
+    ])
+    const requesterViewport = requesterPage.viewportSize()
+    expect(requesterViewport).not.toBeNull()
+    for (const box of requesterControls) {
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(requesterViewport!.width)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(requesterViewport!.height)
+    }
+    await requesterPage.setViewportSize({ width: 390, height: 667 })
+    const mobileRequesterControls = await Promise.all([
+      receivedCanvas.boundingBox(),
+      requesterPage.getByLabel('依頼文').boundingBox(),
+      requesterPage.getByRole('button', { name: /抽選に参加/ }).boundingBox(),
+      requesterPage.getByRole('button', { name: '役割選択へ戻る' }).boundingBox(),
+    ])
+    for (const box of mobileRequesterControls) {
+      expect(box).not.toBeNull()
+      expect(box!.x).toBeGreaterThanOrEqual(0)
+      expect(box!.y).toBeGreaterThanOrEqual(0)
+      expect(box!.x + box!.width).toBeLessThanOrEqual(390)
+      expect(box!.y + box!.height).toBeLessThanOrEqual(667)
+    }
+  } finally {
+    await Promise.all([requesterContext.close(), painterContext.close()])
+  }
+})
+
+test('painter automatically delivers the drawing when time runs out', async ({ browser }) => {
+  const requesterContext = await browser.newContext()
+  const painterContext = await browser.newContext()
+  const requesterPage = await requesterContext.newPage()
+  const painterPage = await painterContext.newPage()
+
+  try {
+    await Promise.all([requesterPage.goto('/'), painterPage.goto('/')])
+    await Promise.all([
+      expect(requesterPage.getByText('サーバー接続中').first()).toBeVisible(),
+      expect(painterPage.getByText('サーバー接続中').first()).toBeVisible(),
+    ])
+
+    await requesterPage.getByRole('button', { name: /依頼する/ }).click()
+    await requesterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await requesterPage.getByLabel('依頼文').fill('時間切れの自動納品テスト')
+
+    await painterPage.getByRole('button', { name: /絵を描く/ }).click()
+    await painterPage.getByRole('button', { name: 'この役割で進む' }).click()
+    await painterPage.getByRole('button', { name: /待機を開始/ }).click()
+    await requesterPage.getByRole('button', { name: /抽選に参加/ }).click()
+
+    await expect(painterPage.locator('.drawing-canvas')).toBeVisible({ timeout: 8000 })
+    await expect(requesterPage.getByRole('heading', { name: '絵が届きました' })).toBeVisible({ timeout: 9000 })
+    await expect(painterPage.getByRole('button', { name: '完成して納品' })).toHaveCount(0)
   } finally {
     await Promise.all([requesterContext.close(), painterContext.close()])
   }

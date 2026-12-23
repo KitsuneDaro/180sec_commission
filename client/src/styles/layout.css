@@ -118,14 +118,20 @@
   display: none;
 }
 
-.session-screen.is-drawing .session-notice {
-  position: absolute;
-  z-index: 5;
-  top: 4px;
-  right: 0;
-  max-width: 340px;
-  margin: 0;
-  padding: 6px 10px;
-  background: rgba(247, 246, 240, 0.96);
+.session-screen.is-received {
+  width: min(100%, 760px);
+  max-height: 100%;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto auto;
+  align-content: center;
+  gap: 8px;
+  overflow: hidden;
+}
+
+.session-screen.is-received .session-heading,
+.session-screen.is-received .session-status,
+.session-screen.is-received .session-notice {
+  display: none;
 }
 

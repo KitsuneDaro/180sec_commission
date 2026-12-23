@@ -16,6 +16,7 @@ import type { CanvasPoint, DrawingTool, LayerState, LayerVisibility } from './dr
 type DrawingWorkspaceProps = {
   match: Extract<MatchMessage, { role: 'painter' }>
   remainingMs: number
+  notice: string
   deliveryErrorVersion: number
   onDeliver: (frame: Uint8Array) => boolean
   onError: (message: string) => void
@@ -33,6 +34,7 @@ const INITIAL_LAYERS: LayerState[] = [
 export function DrawingWorkspace({
   match,
   remainingMs,
+  notice,
   deliveryErrorVersion,
   onDeliver,
   onError,
@@ -53,6 +55,8 @@ export function DrawingWorkspace({
   const [eraserSize, setEraserSize] = useState(5)
   const [tone, setTone] = useState(8)
   const [pendingDeliveryVersion, setPendingDeliveryVersion] = useState<number | null>(null)
+  const autoDeliveryMatchRef = useRef<string | null>(null)
+  const deliverDrawingRef = useRef<((automatic?: boolean) => void) | null>(null)
   const isSending = pendingDeliveryVersion === deliveryErrorVersion
 
   useEffect(() => {
@@ -429,10 +433,10 @@ export function DrawingWorkspace({
     setLayerVisibility(index, nextVisibility)
   }
 
-  const deliverDrawing = () => {
+  const deliverDrawing = (automatic = false) => {
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
-    if (!canvas || !context || isSending || remainingMs <= 0) return
+    if (!canvas || !context || isSending || (!automatic && remainingMs <= 0)) return
     try {
       const deliveryCanvas = document.createElement('canvas')
       deliveryCanvas.width = CANVAS_WIDTH
@@ -444,17 +448,37 @@ export function DrawingWorkspace({
       paintComposited(deliveryContext, false)
       const pixels = deliveryContext.getImageData(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT)
       const frame = encodeImageFrame(pixelsToOneBitImage(pixels.data))
-      if (onDeliver(frame)) setPendingDeliveryVersion(deliveryErrorVersion)
+      if (onDeliver(frame)) {
+        setPendingDeliveryVersion(deliveryErrorVersion)
+      } else if (automatic) {
+        onError('時間切れの自動納品を開始できませんでした。')
+      }
     } catch {
       onError('画像を送信データに変換できませんでした。')
     }
   }
 
+  useEffect(() => {
+    deliverDrawingRef.current = deliverDrawing
+  })
+
+  useEffect(() => {
+    if (
+      remainingMs > 5_000 ||
+      isSending ||
+      autoDeliveryMatchRef.current === match.matchId
+    ) {
+      return
+    }
+    autoDeliveryMatchRef.current = match.matchId
+    deliverDrawingRef.current?.(true)
+  }, [remainingMs, isSending, match.matchId])
+
   return (
     <section className="drawing-workspace" aria-label="描画画面">
-      <div className="match-panel-topline drawing-match-topline">
-        <span>お題が届きました</span>
+      <div className="drawing-status" aria-live="polite">
         <span className="match-id">MATCH {match.matchId.slice(0, 8)}</span>
+        {notice && <span className="drawing-notice">{notice}</span>}
       </div>
       <div className="drawing-heading">
         <p className="match-prompt drawing-prompt">{match.text}</p>
@@ -530,7 +554,7 @@ export function DrawingWorkspace({
         className="continue-button drawing-deliver-button"
         type="button"
         disabled={isSending || remainingMs <= 0}
-        onClick={deliverDrawing}
+        onClick={() => deliverDrawing()}
       >
         {isSending ? '送信中…' : '完成して納品'} <span aria-hidden="true">→</span>
       </button>

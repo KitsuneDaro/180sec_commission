@@ -22,8 +22,27 @@
   min-height: 0;
   grid-template-rows: auto auto auto auto minmax(0, 1fr) auto;
   align-content: start;
-  gap: 6px;
+  gap: 5px;
   overflow: hidden;
+}
+
+.drawing-status {
+  display: flex;
+  min-height: 20px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.drawing-notice {
+  overflow: hidden;
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .session-screen.is-drawing .drawing-layout {
@@ -32,9 +51,50 @@
 }
 
 .session-screen.is-drawing .drawing-layout .drawing-canvas {
-  max-height: calc(100svh - 500px);
-  width: min(100%, calc(100svh - 500px));
+  max-height: min(512px, calc(100svh - 410px));
+  width: min(100%, 512px, calc(100svh - 410px));
   justify-self: center;
+}
+
+.session-screen.is-drawing .drawing-heading {
+  min-height: 0;
+  align-items: center;
+  gap: 10px;
+}
+
+.session-screen.is-drawing .drawing-prompt {
+  min-height: 0;
+  margin: 0;
+  padding: 2px 0;
+  font-size: clamp(15px, 2.2vh, 18px);
+  line-height: 1.2;
+}
+
+.session-screen.is-drawing .drawing-timer {
+  font-size: 10px;
+}
+
+.session-screen.is-drawing .drawing-timer strong {
+  font-size: 20px;
+}
+
+.session-screen.is-drawing .drawing-tools {
+  gap: 5px;
+}
+
+.session-screen.is-drawing .drawing-tools .secondary-button {
+  width: auto;
+  flex: 0 0 auto;
+  padding-inline: 9px;
+}
+
+.session-screen.is-drawing .eraser-toggle {
+  min-height: 40px;
+  padding-inline: 9px;
+}
+
+.session-screen.is-drawing .drawing-options {
+  gap: 4px 10px;
 }
 
 .session-screen.is-drawing .drawing-deliver-button {
@@ -221,6 +281,48 @@
   padding: 18px;
   border: 1px solid var(--line);
   background: rgba(255, 255, 255, 0.42);
+}
+
+.session-screen.is-received .received-drawing {
+  width: 100%;
+  min-height: 0;
+  box-sizing: border-box;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  margin: 0;
+  padding: 8px 12px;
+}
+
+.session-screen.is-received .received-drawing h2 {
+  font-size: 16px;
+}
+
+.session-screen.is-received .received-canvas {
+  width: min(22svh, 180px);
+  max-height: 22svh;
+}
+
+.session-screen.is-received .request-form {
+  gap: 5px;
+  margin-top: 0;
+}
+
+.session-screen.is-received .request-form textarea {
+  height: 64px;
+  min-height: 64px;
+  padding: 8px 10px;
+  resize: none;
+}
+
+.session-screen.is-received .request-form .continue-button {
+  min-height: 42px;
+  margin-top: 0;
+}
+
+.session-screen.is-received .back-button {
+  min-height: 40px;
+  margin-top: 0;
 }
 
 .received-drawing h2 {
