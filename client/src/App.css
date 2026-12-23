@@ -594,7 +594,7 @@
 .drawing-options {
   display: grid;
   width: min(100%, 512px);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
@@ -636,7 +636,7 @@
 
 .layer-row {
   display: grid;
-  grid-template-columns: minmax(82px, 1fr) repeat(3, auto);
+  grid-template-columns: minmax(82px, 1fr) 34px;
   align-items: center;
   gap: 4px;
   padding: 5px;

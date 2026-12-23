@@ -12,7 +12,7 @@ type DrawingWorkspaceProps = {
   onError: (message: string) => void
 }
 
-type DrawingTool = 'pen' | 'eraser' | 'tone' | 'eyedropper' | 'bucket'
+type DrawingTool = 'pen' | 'eyedropper' | 'bucket'
 type LayerVisibility = 'visible' | 'draft' | 'hidden'
 type LayerState = { name: string; visibility: LayerVisibility }
 type CanvasPoint = { x: number; y: number }
@@ -54,7 +54,9 @@ export function DrawingWorkspace({
   const isDrawingRef = useRef(false)
   const lastPointRef = useRef<CanvasPoint | null>(null)
   const toolRef = useRef<DrawingTool>('pen')
+  const eraserEnabledRef = useRef(false)
   const [tool, setTool] = useState<DrawingTool>('pen')
+  const [eraserEnabled, setEraserEnabled] = useState(false)
   const [activeLayer, setActiveLayer] = useState(0)
   const [layers, setLayers] = useState<LayerState[]>(INITIAL_LAYERS)
   const [penSize, setPenSize] = useState(64)
@@ -155,7 +157,7 @@ export function DrawingWorkspace({
     event: PointerEvent<HTMLCanvasElement>,
   ) => {
     const pressure = event.pressure > 0 ? event.pressure : 0.5
-    const baseSize = toolRef.current === 'eraser' ? eraserSize : penSize
+    const baseSize = eraserEnabledRef.current ? eraserSize : penSize
     context.lineTo(point.x, point.y)
     context.lineWidth = Math.max(1, baseSize * (0.5 + pressure))
     context.stroke()
@@ -177,8 +179,10 @@ export function DrawingWorkspace({
       const red = composite.data[offset] ?? 255
       if (red < 128) setTone(8)
       else setTone(grayToTone(red))
-      setTool('tone')
-      toolRef.current = 'tone'
+      setTool('pen')
+      toolRef.current = 'pen'
+      setEraserEnabled(false)
+      eraserEnabledRef.current = false
       return
     }
 
@@ -199,7 +203,7 @@ export function DrawingWorkspace({
     context.moveTo(point.x, point.y)
     context.lineCap = 'round'
     context.lineJoin = 'round'
-    if (activeTool === 'eraser') {
+    if (eraserEnabledRef.current) {
       context.clearRect(
         point.x - eraserSize / 2,
         point.y - eraserSize / 2,
@@ -225,9 +229,7 @@ export function DrawingWorkspace({
       redrawCanvas()
     } else {
       context.globalCompositeOperation = 'source-over'
-      context.strokeStyle = activeTool === 'tone'
-        ? `rgb(${toneToGray(tone)}, ${toneToGray(tone)}, ${toneToGray(tone)})`
-        : '#000'
+      context.strokeStyle = `rgb(${toneToGray(tone)}, ${toneToGray(tone)}, ${toneToGray(tone)})`
       drawTo(context, point, event)
     }
   }
@@ -239,7 +241,7 @@ export function DrawingWorkspace({
     const context = layer?.getContext('2d')
     if (!context) return
     const point = getCanvasPoint(event)
-    if (toolRef.current === 'eraser') {
+    if (eraserEnabledRef.current) {
       const previous = lastPointRef.current
       if (previous) {
         const left = Math.min(previous.x, point.x) - eraserSize / 2
@@ -270,12 +272,13 @@ export function DrawingWorkspace({
     if (event.currentTarget.hasPointerCapture(event.pointerId)) {
       event.currentTarget.releasePointerCapture(event.pointerId)
     }
-    if (toolRef.current !== 'eraser') {
+    if (!eraserEnabledRef.current) {
       redrawCanvas()
     }
   }
 
   const fillBucket = (point: CanvasPoint) => {
+    if (layers[activeLayer]?.visibility !== 'visible') return
     const reference = getVisibleComposite(false)
     const layer = layerCanvasRef.current[activeLayer]
     const context = layer?.getContext('2d')
@@ -306,7 +309,7 @@ export function DrawingWorkspace({
       visited[index] = 1
       if (!matchesTarget(index)) continue
       const offset = index * 4
-      if (tone === 0) {
+      if (eraserEnabledRef.current || tone === 0) {
         layerImage.data[offset + 3] = 0
       } else {
         layerImage.data[offset] = fillRed
@@ -339,6 +342,15 @@ export function DrawingWorkspace({
     ))
   }
 
+  const rotateLayerVisibility = (index: number) => {
+    const visibility = layers[index]?.visibility ?? 'visible'
+    const nextVisibility: LayerVisibility =
+      visibility === 'visible' ? 'draft' :
+      visibility === 'draft' ? 'hidden' :
+      'visible'
+    setLayerVisibility(index, nextVisibility)
+  }
+
   const deliverDrawing = () => {
     const canvas = canvasRef.current
     const context = canvas?.getContext('2d')
@@ -369,8 +381,6 @@ export function DrawingWorkspace({
       <div className="drawing-tools" role="group" aria-label="描画ツール">
         {([
           ['pen', '描く'],
-          ['eraser', '消しゴム'],
-          ['tone', 'トーン'],
           ['eyedropper', 'スポイト'],
           ['bucket', 'バケツ'],
         ] as [DrawingTool, string][]).map(([value, label]) => (
@@ -379,15 +389,38 @@ export function DrawingWorkspace({
             className="secondary-button"
             type="button"
             aria-pressed={tool === value}
-            disabled={isSending}
+            disabled={isSending || (value === 'bucket' && layers[activeLayer]?.visibility !== 'visible')}
             onClick={() => {
               toolRef.current = value
               setTool(value)
+              if (value === 'pen') {
+                setEraserEnabled(false)
+                eraserEnabledRef.current = false
+              }
             }}
           >
             {label}
           </button>
         ))}
+        <button
+          className="secondary-button"
+          type="button"
+          aria-pressed={eraserEnabled}
+          disabled={isSending}
+          onClick={() => {
+            setEraserEnabled((enabled) => {
+              const next = !enabled
+              eraserEnabledRef.current = next
+              if (next) {
+                toolRef.current = 'pen'
+                setTool('pen')
+              }
+              return next
+            })
+          }}
+        >
+          消しゴム
+        </button>
         <button className="secondary-button" type="button" disabled={isSending} onClick={clearActiveCanvas}>
           全消去
         </button>
@@ -395,14 +428,13 @@ export function DrawingWorkspace({
 
       <div className="drawing-options" aria-label="ペンとトーン設定">
         <label>
-          ペンサイズ
-          <input type="range" min="1" max="64" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} />
-          <span>{penSize}px</span>
-        </label>
-        <label>
-          消しゴムサイズ
-          <input type="range" min="1" max="64" value={eraserSize} onChange={(event) => setEraserSize(Number(event.target.value))} />
-          <span>{eraserSize}px</span>
+          {eraserEnabled ? '消しゴムサイズ' : 'ペンサイズ'}
+          {eraserEnabled ? (
+            <input type="range" min="1" max="128" value={eraserSize} onChange={(event) => setEraserSize(Number(event.target.value))} />
+          ) : (
+            <input type="range" min="1" max="64" value={penSize} onChange={(event) => setPenSize(Number(event.target.value))} />
+          )}
+          <span>{eraserEnabled ? eraserSize : penSize}px</span>
         </label>
         <label>
           トーン濃度
@@ -429,18 +461,16 @@ export function DrawingWorkspace({
               <button type="button" className="layer-name" disabled={isSending} onClick={() => setActiveLayer(index)}>
                 {index + 1}. {layer.name}
               </button>
-              {(['visible', 'draft', 'hidden'] as LayerVisibility[]).map((visibility) => (
-                <button
-                  key={visibility}
-                  type="button"
-                  aria-label={`${layer.name}${visibility === 'visible' ? '表示' : visibility === 'draft' ? '下書き表示' : '非表示'}`}
-                  aria-pressed={layer.visibility === visibility}
-                  disabled={isSending}
-                  onClick={() => setLayerVisibility(index, visibility)}
-                >
-                  {visibility === 'visible' ? '表示' : visibility === 'draft' ? '下書き' : '非表示'}
-                </button>
-              ))}
+              <button
+                type="button"
+                className={`layer-visibility is-${layer.visibility}`}
+                aria-label={`${layer.name}: ${layer.visibility === 'visible' ? '表示' : layer.visibility === 'draft' ? '下書き表示' : '非表示'}`}
+                title={layer.visibility === 'visible' ? '表示（クリックで下書き表示）' : layer.visibility === 'draft' ? '下書き表示（クリックで非表示）' : '非表示（クリックで表示）'}
+                disabled={isSending}
+                onClick={() => rotateLayerVisibility(index)}
+              >
+                {layer.visibility === 'visible' ? '●' : layer.visibility === 'draft' ? '◐' : '○'}
+              </button>
             </div>
           ))}
         </div>
